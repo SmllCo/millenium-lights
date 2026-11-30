@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="75%"><stop offset="0" stop-color="#16264a"/><stop offset="1" stop-color="#0B0E1C"/></radialGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#62BCFF" stop-opacity=".75"/><stop offset=".55" stop-color="#62BCFF" stop-opacity=".22"/><stop offset="1" stop-color="#62BCFF" stop-opacity="0"/></radialGradient>
+    <linearGradient id="tube" x1="0" x2="1"><stop offset="0" stop-color="#62BCFF"/><stop offset=".45" stop-color="#ffffff"/><stop offset="1" stop-color="#8fd0ff"/></linearGradient>
+    <linearGradient id="handle" x1="0" x2="1"><stop offset="0" stop-color="#8794a8"/><stop offset=".35" stop-color="#f4f7fb"/><stop offset="1" stop-color="#7d889a"/></linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#bg)"/>
+  <ellipse cx="32" cy="25" rx="20" ry="24" fill="url(#glow)"/>
+  <rect x="25.5" y="7" width="13" height="34" rx="6.5" fill="url(#tube)"/>
+  <rect x="24" y="40" width="16" height="4" rx="1.4" fill="url(#handle)"/>
+  <rect x="26.5" y="43.5" width="11" height="14" rx="3.5" fill="url(#handle)"/>
+</svg>

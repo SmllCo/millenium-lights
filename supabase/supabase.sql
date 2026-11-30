@@ -1,0 +1,155 @@
+-- Millennium Lights — Supabase setup
+-- Run this whole file once in your Supabase project: SQL Editor → New query → paste → Run.
+-- Visitors never touch the tables directly. Everything goes through the functions below,
+-- which validate input, rate-limit, moderate and only ever return public fields.
+
+create extension if not exists pgcrypto with schema extensions;
+
+create table if not exists public.lights (
+  id          text primary key check (id ~ '^[a-z0-9]{6,16}$'),
+  color       text not null check (color in ('blue', 'white')),
+  name        text not null default '' check (char_length(name) <= 40),
+  country     text not null check (country ~ '^[A-Z]{2}$'),
+  city        text not null default '' check (char_length(city) <= 60),
+  since       int  check (since between 1993 and 2100),
+  msg         text not null check (char_length(msg) between 2 and 500),
+  lon         double precision not null check (lon between -180 and 180),
+  lat         double precision not null check (lat between -90 and 90),
+  status      text not null default 'pending' check (status in ('published', 'pending', 'hidden')),
+  token_hash  text not null,          -- SHA-256 of the private removal key (the key itself stays on the fan's device)
+  ip_hash     text,                   -- salted hash, only used for rate limiting
+  reports     int  not null default 0,
+  created_at  timestamptz not null default now()
+);
+create index if not exists lights_status_idx  on public.lights (status, created_at);
+create index if not exists lights_country_idx on public.lights (country, created_at) where status = 'published';
+create index if not exists lights_ip_idx      on public.lights (ip_hash, created_at);
+
+create table if not exists public.reports (
+  id         bigserial primary key,
+  light_id   text references public.lights (id) on delete cascade,
+  ip_hash    text,
+  created_at timestamptz not null default now()
+);
+
+alter table public.lights  enable row level security;
+alter table public.reports enable row level security;
+-- No policies on purpose: the public API key cannot read or write these tables directly.
+revoke all on public.lights, public.reports from anon, authenticated;
+
+-- Salted hash of the visitor's IP (change the salt to any long random text).
+create or replace function public._ip_hash() returns text
+language sql stable security definer set search_path = public, extensions as $$
+  select encode(digest(
+    coalesce(split_part(current_setting('request.headers', true)::json ->> 'x-forwarded-for', ',', 1), 'unknown')
+    || 'CHANGE-ME-millennium-lights-salt', 'sha256'), 'hex')
+$$;
+
+-- Light a lightstick. Returns 'published', 'pending' (waits for a moderator) or 'rate_limited'.
+create or replace function public.light_stick(
+  p_id text, p_color text, p_name text, p_country text, p_city text, p_since int,
+  p_msg text, p_lon double precision, p_lat double precision, p_token text)
+returns text language plpgsql security definer set search_path = public, extensions as $$
+declare
+  v_ip text := public._ip_hash();
+  v_txt text;
+  v_status text;
+begin
+  -- at most 5 lightsticks per connection every 10 minutes
+  if (select count(*) from lights where ip_hash = v_ip and created_at > now() - interval '10 minutes') >= 5 then
+    return 'rate_limited';
+  end if;
+  if char_length(coalesce(p_token, '')) < 16 then raise exception 'invalid token'; end if;
+
+  v_txt := lower(coalesce(p_msg, '') || ' ' || coalesce(p_name, '') || ' ' || coalesce(p_city, ''));
+  -- Links, e-mail addresses, phone numbers and flagged words wait for a moderator.
+  -- To moderate every message before it appears, replace 'published' below with 'pending'.
+  v_status := case
+    when v_txt ~ '(https?://|www\.|[a-z0-9-]+\.(com|net|org|io|ru|xyz|ly|me|co)\M|@[a-z0-9-]+\.[a-z])'
+      or v_txt ~ '\d[\d\s().-]{8,}\d'
+      or v_txt ~ '\m(fuck|shit|cunt|bitch|whore|slut|nigg|fag|retard|rape|kys|kill yourself|nazi)'
+    then 'pending' else 'published' end;
+
+  insert into lights (id, color, name, country, city, since, msg, lon, lat, status, token_hash, ip_hash)
+  values (p_id, p_color, trim(coalesce(p_name, '')), p_country, trim(coalesce(p_city, '')), p_since, trim(p_msg),
+          round(p_lon::numeric, 3), round(p_lat::numeric, 3), v_status, encode(digest(p_token, 'sha256'), 'hex'), v_ip);
+  return v_status;
+end $$;
+
+-- Every published light as a compact list: [id, color, lon, lat, country, lit-at ms]
+create or replace function public.light_points() returns json
+language sql stable security definer set search_path = public as $$
+  select coalesce(json_agg(json_build_array(id, case when color = 'white' then 'w' else 'b' end, lon, lat, country,
+         (extract(epoch from created_at) * 1000)::bigint) order by created_at), '[]'::json)
+  from lights where status = 'published'
+$$;
+
+-- Details for published lights; only the status for others (pending / hidden).
+create or replace function public.lights_by_id(p_ids text[]) returns json
+language sql stable security definer set search_path = public as $$
+  select coalesce(json_agg(case when status = 'published' then json_build_object(
+           'id', id, 'color', color, 'name', name, 'country', country, 'city', city, 'since', since, 'msg', msg,
+           'lon', lon, 'lat', lat, 'status', status, 'at', (extract(epoch from created_at) * 1000)::bigint)
+         else json_build_object('id', id, 'status', status) end), '[]'::json)
+  from lights where id = any (p_ids[1:100])
+$$;
+
+-- The 80 most recent published lights in a country.
+create or replace function public.lights_in_country(p_country text) returns json
+language sql stable security definer set search_path = public as $$
+  select coalesce(json_agg(x), '[]'::json) from (
+    select id, color, name, country, city, since, msg, lon, lat, status, (extract(epoch from created_at) * 1000)::bigint as at
+    from lights where status = 'published' and country = p_country
+    order by created_at desc limit 80) x
+$$;
+
+-- Remove a lightstick with its private key (kept only on the fan's device).
+create or replace function public.remove_light(p_id text, p_token text) returns boolean
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  delete from lights where id = p_id and token_hash = encode(digest(coalesce(p_token, ''), 'sha256'), 'hex');
+  return found;
+end $$;
+
+-- Report a message. One report per connection per light; 5 reports send it back to moderation.
+create or replace function public.report_light(p_id text) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_ip text := public._ip_hash();
+begin
+  if exists (select 1 from reports where light_id = p_id and ip_hash = v_ip) then return; end if;
+  insert into reports (light_id, ip_hash) values (p_id, v_ip);
+  update lights set reports = reports + 1,
+                    status = case when reports + 1 >= 5 and status = 'published' then 'pending' else status end
+  where id = p_id;
+end $$;
+
+revoke execute on function public._ip_hash() from public, anon, authenticated;
+grant execute on function public.light_stick(text, text, text, text, text, int, text, double precision, double precision, text),
+                          public.light_points(), public.lights_by_id(text[]), public.lights_in_country(text),
+                          public.remove_light(text, text), public.report_light(text)
+  to anon, authenticated;
+
+-- Moderation: Table Editor → lights → filter status = pending → set status to 'published' (approve) or 'hidden'.
+-- Reported messages: sort lights by "reports".
+
+-- ---------- Contact form ----------
+-- Rate-limit log for the "contact" Edge Function (only the server's service role can use it).
+create table if not exists public.contact_log (
+  id         bigserial primary key,
+  ip_hash    text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists contact_log_ip_idx on public.contact_log (ip_hash, created_at);
+create index if not exists contact_log_time_idx on public.contact_log (created_at);
+alter table public.contact_log enable row level security;
+revoke all on public.contact_log from anon, authenticated;
+
+-- ---------- Explore: latest lightsticks (accessible list view) ----------
+create or replace function public.recent_lights() returns json
+language sql stable security definer set search_path = public as $$
+  select coalesce(json_agg(x), '[]'::json) from (
+    select id, color, name, country, city, since, msg, lon, lat, status, (extract(epoch from created_at) * 1000)::bigint as at
+    from lights where status = 'published'
+    order by created_at desc limit 20) x
+$$;
+grant execute on function public.recent_lights() to anon, authenticated;

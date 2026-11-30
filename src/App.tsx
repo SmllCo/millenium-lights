@@ -1,0 +1,186 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppCtx, Ctx, NewDoc, Panel } from './AppContext';
+import { AboutContent } from './components/AboutContent';
+import { Ceremony, CeremonyDoc } from './components/Ceremony';
+import { InfoIcon, LocateIcon, ShareIcon } from './components/Icons';
+import { LightingMenu } from './components/LightingMenu';
+import { Sheet } from './components/Sheet';
+import { Toast } from './components/Toast';
+import { MapApi, WorldMap } from './components/WorldMap';
+import { fmt, LS } from './lib/util';
+import { Mode, resolveMode } from './lib/palette';
+import { lightIdFromUrl, syncRoute } from './lib/route';
+import { DET, LightPoint, store } from './lib/store';
+import { loadWorld } from './lib/world';
+import { toast } from './lib/toast';
+import { PanelView, panelMeta } from './panels';
+
+export default function App({ initialPath = '/' }: { initialPath?: string }) {
+  const startAbout = initialPath === '/about';
+  const [panel, setPanel] = useState<Panel | null>(startAbout ? { kind: 'about' } : null);
+  const [open, setOpen] = useState(startAbout);
+  const [panelKey, setPanelKey] = useState(0);
+  const [points, setPoints] = useState<Map<string, LightPoint>>(new Map());
+  const [loaded, setLoaded] = useState(false);
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<LightPoint | null>(null);
+  const [mode, setMode] = useState<Mode>('now');
+  const [, setClock] = useState(0);
+  const [local, setLocal] = useState(false);
+  const [note, setNote] = useState('');
+  const [cer, setCer] = useState<{ doc: CeremonyDoc; shake: boolean } | null>(null);
+  const map = useRef<MapApi | null>(null);
+  const routed = useRef('');
+  const synced = useRef(startAbout);
+
+  const lights = useMemo(() => [...points.values()].filter((l) => !hidden.has(l.id) && Number.isFinite(l.lon) && Number.isFinite(l.lat)), [points, hidden]);
+  const countries = useMemo(() => new Set(lights.map((l) => l.country)).size, [lights]);
+
+  const show = useCallback((p: Panel) => { setPanel(p); setOpen(true); setPanelKey((k) => k + 1); }, []);
+  const close = useCallback(() => {
+    setOpen(false); setSelected(null);
+    map.current?.ease(false);
+  }, []);
+
+  const openLight: Ctx['openLight'] = useCallback((L, opts = {}) => {
+    setSelected(L);
+    show({ kind: 'light', light: L, mine: opts.mine });
+    if (opts.fly !== false) map.current?.flyTo(L.lon, L.lat, Math.max(map.current.zoom(), 9), true);
+  }, [show]);
+
+  const discover = useCallback((exclude?: string) => {
+    const pool = lights.filter((l) => l.id !== exclude);
+    if (!pool.length) { if (!lights.length) show({ kind: 'explore' }); else toast('This is the only light so far — invite a friend!'); return; }
+    openLight(pool[(Math.random() * pool.length) | 0]);
+  }, [lights, openLight, show]);
+
+  const refresh = useCallback(async (first = false) => {
+    try { const pts = await store.points(); setPoints(new Map(pts.map((p) => [p.id, p]))); setLoaded(true); }
+    catch { if (first) toast('Live lights are unavailable right now.'); }
+  }, []);
+
+  // start-up: preferences, data, country shapes
+  useEffect(() => {
+    setMode(LS.get<Mode>('ml_mode', 'now'));
+    loadWorld();
+    let t: any;
+    store.init().then((isLocal) => { setLocal(isLocal); refresh(true); if (!isLocal) t = setInterval(() => { if (!document.hidden) refresh(); }, 90000); });
+    const c = setInterval(() => setClock((x) => x + 1), 60000);   // "Now" lighting follows the clock
+    return () => { clearInterval(t); clearInterval(c); };
+  }, [refresh]);
+
+  // address bar + title follow the open panel (after the first render)
+  // (untouched until something has been opened, so an incoming /light/<id> link survives until the data arrives)
+  useEffect(() => { if (open) synced.current = true; if (synced.current) syncRoute(open, panel); }, [open, panel]);
+
+  // opening a /light/<id> link (and old #light- links)
+  const route = useCallback(async () => {
+    const id = lightIdFromUrl(); if (!id || !loaded || routed.current === id) return;
+    routed.current = id;
+    const L = points.get(id);
+    if (L) return openLight(L);
+    let d: any = null; try { [d] = await store.byIds([id]); } catch { /* offline */ }
+    show(d && d.status === 'pending' ? { kind: 'awaiting', id } : { kind: 'unavailable', id });
+  }, [loaded, points, openLight, show]);
+  useEffect(() => { route(); }, [loaded]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const onPop = () => { if (location.pathname === '/about') show({ kind: 'about' }); else { routed.current = ''; if (lightIdFromUrl()) route(); else setOpen(false); } };
+    addEventListener('popstate', onPop); addEventListener('hashchange', onPop);
+    return () => { removeEventListener('popstate', onPop); removeEventListener('hashchange', onPop); };
+  }, [route, show]);
+
+  // Escape closes the panel
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.pop.open')) close(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [close]);
+
+  const ctx: Ctx = {
+    lights, points, local, open: show, close, openLight, discover, map,
+    lit(doc: NewDoc, shake: boolean) {
+      if (doc.status === 'published') {
+        setHidden((h) => new Set(h).add(doc.id));
+        setPoints((p) => new Map(p).set(doc.id, { id: doc.id, color: doc.color as any, lon: doc.lon, lat: doc.lat, country: doc.country, at: doc.at }));
+      }
+      setOpen(false);
+      setCer({ doc, shake });
+    },
+    forget(id: string) { setPoints((p) => { const n = new Map(p); n.delete(id); return n; }); DET.delete(id); },
+  };
+
+  const onCeremonyDone = (doc: CeremonyDoc) => {
+    setCer(null);
+    if (doc.status === 'published') {
+      setHidden((h) => { const n = new Set(h); n.delete(doc.id); return n; });
+      const L = points.get(doc.id); if (L) setSelected(L);
+      show({ kind: 'published', light: L || (doc as any) });
+    } else show({ kind: 'pending', id: doc.id });
+  };
+
+  const meta = panel ? panelMeta(panel) : { wide: false, soft: false };
+  const changeMode = (m: Mode) => { setMode(m); LS.set('ml_mode', m); };
+
+  return (
+    <AppCtx.Provider value={ctx}>
+      <WorldMap
+        ref={map} lights={lights} mode={resolveMode(mode)} selected={selected} sheetOpen={open}
+        onTapLight={(id) => { const L = points.get(id); if (L) openLight(L); }}
+        onTapGroup={(ids, n, ll, zoom) => { setSelected(null); show({ kind: 'group', ids, n }); map.current?.flyTo(ll[0], ll[1], zoom, true); }}
+        onTapEmpty={() => { if (selected && open) close(); }}
+        onNote={setNote}
+        onMove={() => { /* lighting popover closes itself on outside pointer */ }}
+      />
+
+      <main className="ui" id="main">
+        <header className="top">
+          <p className="eyebrow">BACKSTREET BOYS</p>
+          <h1>Millennium Lights</h1>
+        </header>
+        <div className="mapbox" id="mapbox">
+          {note ? <p className="mapnote">{note}</p> : null}
+          <div className="zoom">
+            <button aria-label="Go to your area" onClick={() => show({ kind: 'area' })}><LocateIcon /></button>
+            <button aria-label="Zoom in" onClick={() => map.current?.zoomIn()}>+</button>
+            <button aria-label="Zoom out" onClick={() => map.current?.zoomOut()}>−</button>
+          </div>
+        </div>
+        <footer className="bottom">
+          <p className="tag">Larger than life. Brighter together.</p>
+          <button className="primary" id="bLight" onClick={() => show({ kind: 'form' })}>Light your lightstick</button>
+          <div className="sec">
+            <button className="ghost" onClick={() => show({ kind: 'explore' })}>Explore lights</button>
+            <button className="ghost" onClick={() => show({ kind: 'find' })}>Find my lightstick</button>
+          </div>
+          <button className="stats" aria-label={`${lights.length} lightsticks lit, ${countries} countries represented. Show details.`} onClick={() => show({ kind: 'stats' })}>
+            <b>{fmt(lights.length)}</b> lightsticks lit · <b>{fmt(countries)}</b> countries represented
+          </button>
+          <p className="foot">A worldwide celebration of the Backstreet Boys.</p>
+        </footer>
+      </main>
+
+      <nav className="tools" aria-label="Site">
+        <LightingMenu mode={mode} onChange={changeMode} />
+        <a className="ib" href="/about" aria-label="About Millennium Lights"
+          onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button > 0) return; e.preventDefault(); show({ kind: 'about', push: true }); }}>
+          <InfoIcon />
+        </a>
+        <button className="ib" aria-label="Share Millennium Lights" onClick={() => show({ kind: 'share', light: null })}><ShareIcon /></button>
+      </nav>
+
+      {/* The About text is part of the page HTML, so search engines read exactly what visitors see in the About panel. */}
+      <section id="about" className="about-src" hidden aria-labelledby="aboutTitle">
+        <h2 id="aboutTitle">One world. One fandom.</h2>
+        <AboutContent />
+      </section>
+
+      <Sheet open={open} wide={meta.wide} soft={meta.soft} panelKey={String(panelKey)} onClose={close}>
+        {panel ? <PanelView key={panelKey} panel={panel} /> : null}
+      </Sheet>
+
+      <Ceremony
+        doc={cer?.doc || null} shake={!!cer?.shake}
+        flyTo={(lon, lat) => map.current?.flyTo(lon, lat, 10, true)}
+        target={() => map.current?.focusPoint(true) || [innerWidth / 2, innerHeight / 2]}
+        onDone={onCeremonyDone}
+      />
+      <Toast />
+    </AppCtx.Provider>
+  );
+}

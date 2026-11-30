@@ -1,0 +1,73 @@
+# Millennium Lights
+
+Interactive world map where Backstreet Boys fans light a Millennium-blue or white lightstick. Built with **Vite + React + TypeScript**, Mapbox GL JS, Supabase and Vercel.
+
+## Run it locally
+
+```
+npm install
+cp .env.example .env.local     # then fill in your keys
+npm run dev                    # http://localhost:5173
+```
+Without Supabase keys the app runs in preview mode, saving lights only in your browser. Without a Mapbox token the map area shows a note.
+
+`npm run build` builds into `dist/` and then prerenders `index.html` and `about.html`, so search engines get real HTML.
+
+## Project structure
+
+| Path | What it is |
+|---|---|
+| `index.html` | Page template: titles, descriptions, social preview tags, structured data, icons |
+| `src/App.tsx` | Screen layout, shared state, and the URLs `/`, `/about` and `/light/<id>` |
+| `src/components/` | `WorldMap` (Mapbox globe), `Ceremony` (lighting animation), `LightStick`, `Sheet` (panels), `LightingMenu`, `Toast` |
+| `src/panels/` | Panels: lighting form, lightstick details, Explore, Find, Stats, Share, Contact, About, Go to your area, confirmations |
+| `src/lib/` | Data (`store.ts`), lighting palettes, countries, share image, placement on the map |
+| `src/config.ts` | Settings read from environment variables |
+| `src/styles.css` | All styling (Millennium palette) |
+| `scripts/prerender.tsx` | Runs after the build; writes real HTML into `dist/index.html` and `dist/about.html` |
+| `api/light.js`, `api/og.js` | Vercel functions: share previews and images for each lightstick link |
+| `public/` | Icons, share image, `robots.txt`, `sitemap.xml`, `404.html`, `site.webmanifest` |
+| `supabase/` | Database (`supabase.sql`) and the contact e-mail function |
+
+## Setup
+
+### 1. Mapbox (the map)
+1. Create a public token at mapbox.com → **Tokens**.
+2. Under **URL restrictions**, add `https://bsbarmy.com` and `https://www.bsbarmy.com`, plus `http://localhost:5173` for local work.
+
+The first 50,000 map loads a month are free; one visit is one map load. Set a usage alert.
+
+### 2. Supabase (shared lights)
+1. Create a project.
+2. **SQL Editor** → paste all of `supabase/supabase.sql` → **Run**. Change `CHANGE-ME-millennium-lights-salt` first. The script is safe to re-run.
+3. Copy the Project URL and the anon key from **Project Settings → API**.
+
+### 3. Contact form (e-mail)
+Messages are sent by a Supabase Edge Function through Resend. The recipient address exists only as a server secret: it is never in the site's code or in any browser request.
+1. Create a resend.com account, verify `bsbarmy.com` and create an API key.
+2. With the Supabase CLI, from this folder:
+   ```
+   supabase login
+   supabase link --project-ref YOUR_PROJECT_REF
+   supabase secrets set CONTACT_TO="<the inbox that should receive messages>"
+   supabase secrets set CONTACT_FROM="Millennium Lights <contact@bsbarmy.com>"
+   supabase secrets set RESEND_API_KEY="re_..."
+   supabase secrets set ALLOWED_ORIGINS="https://bsbarmy.com,https://www.bsbarmy.com"
+   supabase secrets set CONTACT_SALT="any long random text"
+   supabase functions deploy contact
+   ```
+Optional bot check: put a Cloudflare Turnstile site key in `VITE_TURNSTILE_SITE_KEY`, then run `supabase secrets set TURNSTILE_SECRET="..."`.
+
+### 4. Vercel
+1. Push this folder to a GitHub repository and import it in Vercel. Framework, build command and output directory are already set in `vercel.json`.
+2. **Settings → Environment Variables** (Production and Preview):
+   - `VITE_MAPBOX_TOKEN`
+   - `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
+   - `SUPABASE_URL`, `SUPABASE_ANON_KEY`: the same two values again, used by the share functions
+   - `VITE_TURNSTILE_SITE_KEY`, optional
+3. **Settings → Domains:** add `bsbarmy.com` and `www.bsbarmy.com`, and redirect www to `bsbarmy.com`. DNS, Search Console and Bing steps are in `SEO-GUIDE.md`.
+
+## Moderation
+- Messages with links, e-mail addresses, phone numbers or flagged words wait for approval. Everything else appears at once.
+- To approve: Supabase → **Table Editor → lights** → filter `status = pending` → set `status` to `published` (or `hidden`).
+- Five reports send a light back to `pending`.

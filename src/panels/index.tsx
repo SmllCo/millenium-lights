@@ -1,0 +1,35 @@
+import type { Panel } from '../AppContext';
+import { AboutPanel } from './AboutPanel';
+import { AreaPanel } from './AreaPanel';
+import { AwaitingPanel, PendingPanel, PublishedPanel, UnavailablePanel } from './Confirmations';
+import { ContactPanel } from './ContactPanel';
+import { ExplorePanel, GroupPanel } from './ExplorePanel';
+import { FindPanel } from './FindPanel';
+import { FormPanel } from './FormPanel';
+import { LightPanel } from './LightPanel';
+import { SharePanel } from './SharePanel';
+import { StatsPanel } from './StatsPanel';
+
+/** Panels that leave the map interactive beside them on desktop (soft) and the wide form. */
+export function panelMeta(p: Panel) {
+  return { wide: p.kind === 'form', soft: ['light', 'group', 'explore', 'area', 'published'].includes(p.kind) };
+}
+
+export function PanelView({ panel }: { panel: Panel }) {
+  switch (panel.kind) {
+    case 'about': return <AboutPanel />;
+    case 'form': return <FormPanel />;
+    case 'light': return <LightPanel light={panel.light} mine={panel.mine} />;
+    case 'group': return <GroupPanel ids={panel.ids} n={panel.n} />;
+    case 'explore': return <ExplorePanel />;
+    case 'stats': return <StatsPanel />;
+    case 'find': return <FindPanel />;
+    case 'contact': return <ContactPanel />;
+    case 'share': return <SharePanel light={panel.light} />;
+    case 'area': return <AreaPanel />;
+    case 'published': return <PublishedPanel light={panel.light} />;
+    case 'pending': return <PendingPanel id={panel.id} />;
+    case 'unavailable': return <UnavailablePanel />;
+    case 'awaiting': return <AwaitingPanel />;
+  }
+}

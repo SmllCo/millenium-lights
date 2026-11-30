@@ -1,0 +1,18 @@
+{
+  "name": "Millennium Lights",
+  "short_name": "Millennium Lights",
+  "description": "A worldwide Backstreet Boys fan project: light a Millennium-blue or white lightstick on the BSB Army world map.",
+  "lang": "en",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0B0E1C",
+  "theme_color": "#0B0E1C",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

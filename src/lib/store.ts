@@ -1,0 +1,84 @@
+// Data: Supabase when configured (shared), otherwise this device only (preview).
+import { AUTO_APPROVE, CONFIG } from '../config';
+import { LS, sha } from './util';
+
+export type Color = 'blue' | 'white';
+export type LightPoint = { id: string; color: Color; lon: number; lat: number; country: string; at: number };
+export type LightDetail = LightPoint & { name: string; city: string; since: number | null; msg: string; status: string };
+export type StatusOnly = { id: string; status: string };
+export type NewLight = Omit<LightDetail, 'status'>;
+
+let sb: any = null;
+export const DET = new Map<string, LightDetail>();   // details cache
+
+const pick = (d: any): LightDetail => ({
+  id: String(d.id), color: d.color === 'white' ? 'white' : 'blue', name: String(d.name || '').slice(0, 40), country: String(d.country || ''),
+  city: String(d.city || '').slice(0, 60), since: Number.isInteger(d.since) ? d.since : null, msg: String(d.msg || '').slice(0, 500),
+  status: d.status || 'published', at: typeof d.at === 'number' ? d.at : Date.parse(d.at) || 0, lon: +d.lon, lat: +d.lat,
+});
+const localAll = (): any[] => LS.get('ml_local', []);
+
+export function needsReview(t: string) {
+  const s = t.toLowerCase();
+  return /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|org|io|ru|xyz|ly|me|co)\b|@[a-z0-9-]+\.[a-z])/.test(s) || /\d[\d\s().-]{8,}\d/.test(s) ||
+    /\b(fuck|shit|cunt|bitch|whore|slut|nigg|fag|retard|rape|kys|kill yourself|nazi)/.test(s);
+}
+
+export const store = {
+  get local() { return !sb; },
+  async init() {
+    if (CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY) {
+      try { const m = await import('@supabase/supabase-js'); sb = m.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, { auth: { persistSession: false } }); }
+      catch { sb = null; }
+    }
+    return !sb;
+  },
+  // light a stick; the server decides whether it is published or waits for approval
+  async light(doc: NewLight, token: string): Promise<string> {
+    if (sb) {
+      const { data, error } = await sb.rpc('light_stick', { p_id: doc.id, p_color: doc.color, p_name: doc.name, p_country: doc.country, p_city: doc.city, p_since: doc.since, p_msg: doc.msg, p_lon: doc.lon, p_lat: doc.lat, p_token: token });
+      if (error) throw error;
+      return data;   // 'published' | 'pending' | 'rate_limited'
+    }
+    const status = AUTO_APPROVE && !needsReview(doc.msg + ' ' + doc.name + ' ' + doc.city) ? 'published' : 'pending';
+    const a = localAll(); a.push({ ...doc, status, th: await sha(token) }); LS.set('ml_local', a);
+    return status;
+  },
+  async points(): Promise<LightPoint[]> {
+    if (sb) { const { data, error } = await sb.rpc('light_points'); if (error) throw error; return (data || []).map((r: any) => ({ id: r[0], color: r[1] === 'w' ? 'white' : 'blue', lon: +r[2], lat: +r[3], country: r[4], at: +r[5] })); }
+    return localAll().filter((d) => d.status === 'published').map(pick);
+  },
+  // full details for published lights, status only for others
+  async byIds(ids: string[]): Promise<(LightDetail | StatusOnly)[]> {
+    if (!ids.length) return [];
+    if (sb) { const { data, error } = await sb.rpc('lights_by_id', { p_ids: ids }); if (error) throw error; return (data || []).map((d: any) => (d.status === 'published' ? pick(d) : { id: d.id, status: d.status })); }
+    const m = new Map(localAll().map((d) => [d.id, d]));
+    return ids.filter((i) => m.has(i)).map((i) => { const d = m.get(i); return d.status === 'published' ? pick(d) : { id: d.id, status: d.status }; });
+  },
+  async recent(): Promise<LightDetail[]> {
+    if (sb) { const { data, error } = await sb.rpc('recent_lights'); if (error) throw error; return (data || []).map(pick); }
+    return localAll().filter((d) => d.status === 'published').slice(-20).reverse().map(pick);
+  },
+  async inCountry(c: string): Promise<LightDetail[]> {
+    if (sb) { const { data, error } = await sb.rpc('lights_in_country', { p_country: c }); if (error) throw error; return (data || []).map(pick); }
+    return localAll().filter((d) => d.status === 'published' && d.country === c).slice(-80).reverse().map(pick);
+  },
+  async remove(id: string, token: string): Promise<boolean> {
+    if (sb) { const { data, error } = await sb.rpc('remove_light', { p_id: id, p_token: token }); if (error) throw error; return !!data; }
+    const a = localAll(), d = a.find((x) => x.id === id); if (!d || d.th !== (await sha(token))) return false;
+    LS.set('ml_local', a.filter((x) => x.id !== id)); return true;
+  },
+  async report(id: string) {
+    if (sb) { const { error } = await sb.rpc('report_light', { p_id: id }); if (error) throw error; return; }
+    const a = LS.get<any[]>('ml_reports', []); a.push({ id, at: Date.now() }); LS.set('ml_reports', a);
+  },
+};
+export async function details(id: string): Promise<LightDetail | StatusOnly | null> {
+  if (DET.has(id)) return DET.get(id)!;
+  const [d] = await store.byIds([id]);
+  if (d && d.status === 'published') DET.set(id, d as LightDetail);
+  return d || null;
+}
+export const isDetail = (d: any): d is LightDetail => !!d && d.status === 'published' && 'msg' in d;
+export type Mine = { id: string; token?: string; at: number };
+export const mine = { all: () => LS.get<Mine[]>('ml_mine', []), set: (m: Mine[]) => LS.set('ml_mine', m) };

@@ -1,0 +1,8 @@
+# Millennium Lights — https://bsbarmy.com
+# Public pages, scripts, styles and images are open to all crawlers.
+# Individual lightstick pages (/light/…) are shareable but carry a noindex tag, so they are not blocked here.
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://bsbarmy.com/sitemap.xml

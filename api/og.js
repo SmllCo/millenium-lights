@@ -1,0 +1,111 @@
+// GET /og/light/<id>  (rewritten to /api/og?id=<id> in vercel.json)
+//
+// Draws the 1200 × 630 share image for one published lightstick: Millennium Lights
+// branding, the illuminated lightstick, the fan's approved message, their country,
+// "Larger than life. Brighter together." and BSBarmy.com.
+// Anything unexpected (unknown or unpublished light, backend or font problem) falls back
+// to the standard /og-image.jpg so a link preview always has an image.
+
+import { ImageResponse } from '@vercel/og';
+
+export const config = { runtime: 'edge' };
+
+const SITE = 'https://bsbarmy.com';
+const BLUE = '#62BCFF', WHITE = '#F5FAFF';
+
+let REGION = null;
+try { REGION = new Intl.DisplayNames(['en'], { type: 'region' }); } catch {}
+const country = (c) => { if (c === 'XK') return 'Kosovo'; try { return (REGION && REGION.of(c)) || c; } catch { return c; } };
+const clip = (s, n) => {
+  const t = String(s ?? '').replace(/\s+/g, ' ').trim();
+  return t.length > n ? t.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : t;
+};
+
+// tiny element helper (no JSX needed)
+const h = (style, children) => ({ type: 'div', props: { style: { display: 'flex', ...style }, children } });
+
+const FONT_FILES = [
+  ['manrope-latin-300-normal.woff', 300], ['manrope-latin-400-normal.woff', 400], ['manrope-latin-500-normal.woff', 500],
+  ['manrope-latin-ext-400-normal.woff', 400], ['manrope-cyrillic-400-normal.woff', 400], ['manrope-greek-400-normal.woff', 400],
+];
+let FONTS = null;
+async function fonts() {
+  if (FONTS) return FONTS;
+  const load = async ([file, weight]) => {
+    for (const base of ['https://cdn.jsdelivr.net/npm/@fontsource/manrope@5/files/', 'https://unpkg.com/@fontsource/manrope@5/files/']) {
+      try { const r = await fetch(base + file); if (r.ok) return { name: 'Manrope', data: await r.arrayBuffer(), weight, style: 'normal' }; } catch {}
+    }
+    return null;
+  };
+  const list = (await Promise.all(FONT_FILES.map(load))).filter(Boolean);
+  if (!list.length) throw new Error('fonts unavailable');
+  return (FONTS = list);
+}
+
+async function fetchLight(id) {
+  const base = process.env.SUPABASE_URL, key = process.env.SUPABASE_ANON_KEY;
+  if (!base || !key) return null;
+  const r = await fetch(`${base.replace(/\/$/, '')}/rest/v1/rpc/lights_by_id`, {
+    method: 'POST',
+    headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_ids: [id] }),
+  });
+  if (!r.ok) return null;
+  const rows = await r.json();
+  const d = Array.isArray(rows) ? rows[0] : null;
+  return d && d.status === 'published' ? d : null;
+}
+
+function stick(color) {
+  const c = color === 'white' ? WHITE : BLUE;
+  const glow = color === 'white' ? 'rgba(233,243,255,.55)' : 'rgba(98,188,255,.55)';
+  const silver = 'linear-gradient(90deg, #8794a8 0%, #f6f8fc 30%, #e2e8f1 55%, #6f7b90 100%)';
+  return h({ position: 'relative', width: 300, height: 560, alignItems: 'center', justifyContent: 'center', flexDirection: 'column' }, [
+    h({ position: 'absolute', top: 10, left: 0, width: 300, height: 380, borderRadius: 190,
+        backgroundImage: `radial-gradient(circle at 50% 50%, ${glow} 0%, rgba(11,14,28,0) 68%)` }, []),
+    h({ width: 92, height: 330, borderRadius: 46, marginTop: 20,
+        backgroundImage: `linear-gradient(90deg, ${c} 0%, #ffffff 42%, ${color === 'white' ? '#ffffff' : '#bfe4ff'} 62%, ${c} 100%)`,
+        boxShadow: `0 0 60px 18px ${glow}` }, []),
+    h({ width: 106, height: 28, borderRadius: 8, backgroundImage: silver }, []),
+    h({ width: 80, height: 150, borderRadius: 20, backgroundImage: silver, marginTop: -2 }, []),
+  ]);
+}
+
+export default async function handler(req) {
+  const fallback = () => Response.redirect(`${SITE}/og-image.jpg`, 302);
+  try {
+    const id = (new URL(req.url).searchParams.get('id') || '').toLowerCase();
+    if (!/^[a-z0-9]{6,16}$/.test(id)) return fallback();
+    const d = await fetchLight(id);
+    if (!d) return fallback();
+    const msg = clip(d.msg, 170), name = clip(d.name, 40) || 'A BSB Army fan', where = country(d.country);
+    const size = msg.length > 120 ? 34 : msg.length > 70 ? 40 : 46;
+
+    const tree = h({ width: 1200, height: 630, backgroundColor: '#0B0E1C', fontFamily: 'Manrope', color: '#F0F3FA',
+        backgroundImage: 'radial-gradient(circle at 26% 45%, #17284a 0%, #0f1830 40%, #0B0E1C 78%)', padding: '0 70px 0 50px', alignItems: 'center' }, [
+      stick(d.color),
+      h({ flexDirection: 'column', flex: 1, marginLeft: 40, height: 520, justifyContent: 'space-between' }, [
+        h({ flexDirection: 'column' }, [
+          h({ fontSize: 18, letterSpacing: 7, color: '#92A9CF' }, 'BACKSTREET BOYS'),
+          h({ fontSize: 52, fontWeight: 300, letterSpacing: 4, marginTop: 8 }, 'MILLENNIUM LIGHTS'),
+        ]),
+        h({ flexDirection: 'column' }, [
+          h({ fontSize: size, fontWeight: 400, lineHeight: 1.3 }, `“${msg}”`),
+          h({ fontSize: 26, color: '#92A9CF', marginTop: 18 }, `${name} · ${where}`),
+        ]),
+        h({ justifyContent: 'space-between', alignItems: 'flex-end' }, [
+          h({ fontSize: 26 }, 'Larger than life. Brighter together.'),
+          h({ fontSize: 24, fontWeight: 500, color: '#D5E3F8' }, 'BSBarmy.com'),
+        ]),
+      ]),
+    ]);
+
+    return new ImageResponse(tree, {
+      width: 1200, height: 630, fonts: await fonts(), emoji: 'twemoji',
+      headers: { 'Cache-Control': 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800' },
+    });
+  } catch (e) {
+    console.error('og image failed', e);
+    return fallback();
+  }
+}
