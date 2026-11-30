@@ -62,7 +62,15 @@ export function loadWorld() {
   return loading;
 }
 
-// An approximate, privacy-friendly point inside the chosen country (same city → same spot).
+// A point in the visitor's city: spread up to ~2 km around the city center so lights don't stack
+// exactly on top of each other, and never more precise than the city itself.
+export function placeInCity(lon: number, lat: number, id: string): [number, number] {
+  const r = rng(hash(id + 'c'));
+  const k = Math.cos((lat * Math.PI) / 180) || 1;
+  return [lon + ((r() - .5) * .036) / k, lat + (r() - .5) * .036];
+}
+
+// When no city is given (or it can't be found): an approximate point inside the chosen country.
 export function placeFor(country: string, city: string, id: string): [number, number] {
   const r = city ? rng(hash(country + '|' + city.toLowerCase().trim())) : rng(hash(id));
   let base: [number, number] = CENT[country] || [0, 0];

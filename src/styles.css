@@ -186,3 +186,12 @@ h1{text-transform:uppercase}
 @media (max-height:640px){h1{font-size:26px}.eyebrow{font-size:10px}.tag{font-size:16px}.primary{height:48px}.ghost{height:38px}.bottom{gap:7px}.foot{display:none}}
 @media (min-width:760px){.bottom{gap:12px}.tag{font-size:24px}}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.cityf{position:relative}
+.sugg{position:absolute;left:0;top:100%;min-width:100%;width:max-content;max-width:min(320px,80vw);margin:4px 0 0;padding:4px;list-style:none;background:#101a30;border:1px solid var(--line);border-radius:12px;z-index:5;max-height:260px;overflow:auto;box-shadow:0 12px 30px rgba(0,0,0,.35)}
+.sugg li{padding:10px;border-radius:8px;cursor:pointer;font-size:15px;color:var(--ink)}
+.sugg li small{color:var(--ink2);margin-left:8px;font-size:12px}
+.sugg li[aria-selected=true],.sugg li:hover{background:rgba(146,169,207,.14)}
+.sugg li.attr{cursor:default;font-size:11px;color:var(--ink2);padding:6px 10px 4px}
+.sugg li.attr:hover{background:none}
+.hint{font-size:12px;color:var(--ink2);margin-top:6px}

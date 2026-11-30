@@ -67,6 +67,12 @@ Optional bot check: put a Cloudflare Turnstile site key in `VITE_TURNSTILE_SITE_
    - `VITE_TURNSTILE_SITE_KEY`, optional
 3. **Settings → Domains:** add `bsbarmy.com` and `www.bsbarmy.com`, and redirect www to `bsbarmy.com`. DNS, Search Console and Bing steps are in `SEO-GUIDE.md`.
 
+## City placement
+When a fan types their city, the form suggests matching places in the chosen country using Photon (photon.komoot.io), a free search service over OpenStreetMap data. No account or key is needed.
+- The light is placed at that city's position, spread up to about 2 km so lights don't stack exactly on top of each other.
+- If the city can't be found, or no city is given, the light goes to an approximate point inside the country.
+- Photon is a free public service with fair-use limits. If the site grows a lot, a self-hosted Photon or a paid geocoder can replace it in `src/lib/geocode.ts`.
+
 ## Moderation
 - Messages with links, e-mail addresses, phone numbers or flagged words wait for approval. Everything else appears at once.
 - To approve: Supabase → **Table Editor → lights** → filter `status = pending` → set `status` to `published` (or `hidden`).

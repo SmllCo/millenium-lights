@@ -6,10 +6,12 @@ import { cname, COUNTRIES } from '../lib/countries';
 import { Color, DET, mine, store } from '../lib/store';
 import { toast } from '../lib/toast';
 import { LS, rid } from '../lib/util';
-import { placeFor } from '../lib/world';
+import { placeFor, placeInCity } from '../lib/world';
+import { CityHit, findCity, searchCities } from '../lib/geocode';
 
-type Draft = { color: Color; name: string; country: string; city: string; since: string; msg: string };
-const EMPTY: Draft = { color: 'blue', name: '', country: '', city: '', since: '', msg: '' };
+type Draft = { color: Color; name: string; country: string; city: string; since: string; msg: string; cityPos?: CityHit | null };
+const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const EMPTY: Draft = { color: 'blue', name: '', country: '', city: '', since: '', msg: '', cityPos: null };
 
 export function FormPanel() {
   const { close, lit } = useApp();
@@ -24,7 +26,7 @@ export function FormPanel() {
 
   useEffect(() => { setMotionOK('DeviceMotionEvent' in window && matchMedia('(pointer:coarse)').matches); }, []);
   useEffect(() => { LS.set('ml_draft', draft); }, [draft]);
-  const set = (k: keyof Draft) => (e: any) => setDraft((d) => ({ ...d, [k]: k === 'since' ? e.target.value.replace(/\D/g, '') : e.target.value }));
+  const set = (k: keyof Draft) => (e: any) => setDraft((d) => ({ ...d, [k]: k === 'since' ? e.target.value.replace(/\D/g, '') : e.target.value, ...(k === 'country' ? { cityPos: null } : {}) }));
   const pickKey = (e: KeyboardEvent) => { if (/Arrow/.test(e.key)) { e.preventDefault(); setDraft((d) => ({ ...d, color: d.color === 'blue' ? 'white' : 'blue' })); } };
 
   const toggleShake = async (on: boolean) => {
@@ -52,8 +54,12 @@ export function FormPanel() {
     if (recent.length >= 3) { setErr({ all: 'You’ve lit several lightsticks just now — please wait a few minutes before lighting another.' }); return; }
     setBusy(true);
     const id = rid(10), token = rid(24);
-    const [lon, lat] = placeFor(draft.country, draft.city.trim(), id);
-    const doc = { id, color: draft.color, name: draft.name.trim().slice(0, 40), country: draft.country, city: draft.city.trim().slice(0, 60), since, msg: msg.slice(0, 500), at: Date.now(), lon: +lon.toFixed(3), lat: +lat.toFixed(3) };
+    // place the light in the real city when we can find it, otherwise somewhere inside the country
+    let city = draft.city.trim(), lon: number, lat: number;
+    const hit = !city ? null : draft.cityPos && norm(draft.cityPos.name) === norm(city) ? draft.cityPos : await findCity(city, draft.country);
+    if (hit) { city = hit.name; [lon, lat] = placeInCity(hit.lon, hit.lat, id); }
+    else [lon, lat] = placeFor(draft.country, city, id);
+    const doc = { id, color: draft.color, name: draft.name.trim().slice(0, 40), country: draft.country, city: city.slice(0, 60), since, msg: msg.slice(0, 500), at: Date.now(), lon: +lon.toFixed(3), lat: +lat.toFixed(3) };
     let status: string;
     try { status = await store.light(doc, token); }
     catch { setBusy(false); setErr({ all: 'Your lightstick could not be saved. Please try again.' }); return; }
@@ -90,10 +96,15 @@ export function FormPanel() {
             </select>
             <div className="err" id="eC">{err.country}</div>
             <div className="row2">
-              <div><label className="lbl" htmlFor="fCity">City <em>(optional)</em></label><input className="in" id="fCity" maxLength={60} autoComplete="address-level2" placeholder="Your city" value={draft.city} onChange={set('city')} /></div>
+              <div><label className="lbl" htmlFor="fCity">City <em>(optional)</em></label>
+                <CityField value={draft.city} country={draft.country}
+                  onType={(v) => setDraft((d) => ({ ...d, city: v, cityPos: d.cityPos && norm(d.cityPos.name) === norm(v) ? d.cityPos : null }))}
+                  onPick={(h) => setDraft((d) => ({ ...d, city: h.name, cityPos: h }))} />
+              </div>
               <div><label className="lbl" htmlFor="fSince">Fan since <em>(optional)</em></label><input ref={refs.since} className="in" id="fSince" inputMode="numeric" maxLength={4} placeholder="1996" value={draft.since} onChange={set('since')} aria-describedby="eS" /></div>
             </div>
             <div className="err" id="eS">{err.since}</div>
+            {draft.city.trim() && !draft.country ? <div className="hint">Choose your country to find your city on the map.</div> : null}
             <label className="lbl" htmlFor="fMsg">Personal message</label>
             <textarea ref={refs.msg} className="in" id="fMsg" maxLength={500} placeholder="A favorite memory, a message for the Boys, or what being part of the BSB Army means to you…" value={draft.msg} onChange={set('msg')} aria-describedby="eM" />
             <div className="count">{draft.msg.length}/500</div>
@@ -117,5 +128,56 @@ export function FormPanel() {
         </form>
       </div>
     </>
+  );
+}
+
+/** City input with suggestions from OpenStreetMap, limited to the chosen country. */
+function CityField({ value, country, onType, onPick }: { value: string; country: string; onType: (v: string) => void; onPick: (h: CityHit) => void }) {
+  const [hits, setHits] = useState<CityHit[]>([]);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const [state, setState] = useState<'idle' | 'loading' | 'none' | 'error'>('idle');
+  const [typed, setTyped] = useState(false);
+  useEffect(() => {
+    if (!typed) return;
+    const q = value.trim();
+    if (q.length < 2 || !country) { setHits([]); setState('idle'); return; }
+    const ctl = new AbortController();
+    const t = setTimeout(async () => {
+      setState('loading');
+      try { const h = await searchCities(q, country, ctl.signal); setHits(h); setActive(-1); setState(h.length ? 'idle' : 'none'); setOpen(true); }
+      catch { if (!ctl.signal.aborted) setState('error'); }
+    }, 280);
+    return () => { clearTimeout(t); ctl.abort(); };
+  }, [value, country, typed]);
+  const pick = (h: CityHit) => { onPick(h); setOpen(false); setTyped(false); setHits([]); };
+  const key = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (!open || !hits.length) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => (a + 1) % hits.length); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => (a <= 0 ? hits.length - 1 : a - 1)); }
+    else if (e.key === 'Enter' && active >= 0) { e.preventDefault(); pick(hits[active]); }
+    else if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); }
+  };
+  const showList = open && hits.length > 0;
+  return (
+    <div className="cityf">
+      <input className="in" id="fCity" maxLength={60} autoComplete="off" placeholder="Your city" value={value}
+        role="combobox" aria-autocomplete="list" aria-expanded={showList} aria-controls="cityList"
+        aria-activedescendant={showList && active >= 0 ? 'city-' + active : undefined}
+        onChange={(e) => { setTyped(true); setOpen(true); onType(e.target.value); }}
+        onKeyDown={key} onBlur={() => setTimeout(() => setOpen(false), 150)} onFocus={() => { if (hits.length) setOpen(true); }} />
+      {showList ? (
+        <ul className="sugg" id="cityList" role="listbox">
+          {hits.map((h, i) => (
+            <li key={h.name + h.region + i} id={'city-' + i} role="option" aria-selected={i === active}
+              onMouseDown={(e) => { e.preventDefault(); pick(h); }}>
+              {h.name}{h.region && h.region !== h.name ? <small>{h.region}</small> : null}
+            </li>
+          ))}
+          <li className="attr" aria-hidden="true">City search © OpenStreetMap contributors</li>
+        </ul>
+      ) : null}
+      {state === 'none' && value.trim().length >= 2 ? <div className="hint">We couldn’t find that city. Your light will shine elsewhere in your country.</div> : null}
+    </div>
   );
 }
