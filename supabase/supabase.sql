@@ -45,23 +45,46 @@ language sql stable security definer set search_path = public, extensions as $$
     || 'CHANGE-ME-millennium-lights-salt', 'sha256'), 'hex')
 $$;
 
--- Light a lightstick. Returns 'published', 'pending' (waits for a moderator) or 'rate_limited'.
+-- Light a lightstick. Called only by the "light" Edge Function (never directly from browsers),
+-- which checks the bot test and passes salted hashes of the visitor's connection and device.
+-- Returns: 'published' | 'pending' (waits for a moderator) | 'already_lit' | 'rate_limited' | 'duplicate'.
+alter table public.lights add column if not exists device_hash text;
+create index if not exists lights_device_idx on public.lights (device_hash);
+create index if not exists lights_msg_idx on public.lights (lower(msg), created_at);
+
+drop function if exists public.light_stick(text, text, text, text, text, int, text, double precision, double precision, text);
 create or replace function public.light_stick(
   p_id text, p_color text, p_name text, p_country text, p_city text, p_since int,
-  p_msg text, p_lon double precision, p_lat double precision, p_token text)
+  p_msg text, p_lon double precision, p_lat double precision, p_token text,
+  p_ip_hash text, p_device_hash text)
 returns text language plpgsql security definer set search_path = public, extensions as $$
 declare
-  v_ip text := public._ip_hash();
+  v_name text := trim(coalesce(p_name, ''));
+  v_city text := trim(coalesce(p_city, ''));
+  v_msg  text := trim(coalesce(p_msg, ''));
   v_txt text;
   v_status text;
 begin
-  -- at most 5 lightsticks per connection every 10 minutes
-  if (select count(*) from lights where ip_hash = v_ip and created_at > now() - interval '10 minutes') >= 5 then
+  -- every field is required
+  if char_length(v_name) < 1 or char_length(v_name) > 40 then raise exception 'name required'; end if;
+  if char_length(v_city) < 1 or char_length(v_city) > 60 then raise exception 'city required'; end if;
+  if p_since is null or p_since < 1993 or p_since > extract(year from now())::int then raise exception 'fan since required'; end if;
+  if char_length(v_msg) < 2 or char_length(v_msg) > 500 then raise exception 'message required'; end if;
+  if char_length(coalesce(p_token, '')) < 16 then raise exception 'invalid token'; end if;
+  if coalesce(p_ip_hash, '') = '' or coalesce(p_device_hash, '') = '' then raise exception 'missing visitor hashes'; end if;
+
+  -- one lightstick per person: one per device (anonymous random id kept in the browser) …
+  if exists (select 1 from lights where device_hash = p_device_hash) then return 'already_lit'; end if;
+  -- … at most 3 a day per connection (leaves room for a family sharing Wi-Fi) …
+  if (select count(*) from lights where ip_hash = p_ip_hash and created_at > now() - interval '24 hours') >= 3 then
     return 'rate_limited';
   end if;
-  if char_length(coalesce(p_token, '')) < 16 then raise exception 'invalid token'; end if;
+  -- … and the same message can't be posted again within 30 days
+  if exists (select 1 from lights where lower(msg) = lower(v_msg) and created_at > now() - interval '30 days') then
+    return 'duplicate';
+  end if;
 
-  v_txt := lower(coalesce(p_msg, '') || ' ' || coalesce(p_name, '') || ' ' || coalesce(p_city, ''));
+  v_txt := lower(v_msg || ' ' || v_name || ' ' || v_city);
   -- Links, e-mail addresses, phone numbers and flagged words wait for a moderator.
   -- To moderate every message before it appears, replace 'published' below with 'pending'.
   v_status := case
@@ -70,9 +93,9 @@ begin
       or v_txt ~ '\m(fuck|shit|cunt|bitch|whore|slut|nigg|fag|retard|rape|kys|kill yourself|nazi)'
     then 'pending' else 'published' end;
 
-  insert into lights (id, color, name, country, city, since, msg, lon, lat, status, token_hash, ip_hash)
-  values (p_id, p_color, trim(coalesce(p_name, '')), p_country, trim(coalesce(p_city, '')), p_since, trim(p_msg),
-          round(p_lon::numeric, 3), round(p_lat::numeric, 3), v_status, encode(digest(p_token, 'sha256'), 'hex'), v_ip);
+  insert into lights (id, color, name, country, city, since, msg, lon, lat, status, token_hash, ip_hash, device_hash)
+  values (p_id, p_color, v_name, p_country, v_city, p_since, v_msg,
+          round(p_lon::numeric, 3), round(p_lat::numeric, 3), v_status, encode(digest(p_token, 'sha256'), 'hex'), p_ip_hash, p_device_hash);
   return v_status;
 end $$;
 
@@ -124,8 +147,10 @@ begin
 end $$;
 
 revoke execute on function public._ip_hash() from public, anon, authenticated;
-grant execute on function public.light_stick(text, text, text, text, text, int, text, double precision, double precision, text),
-                          public.light_points(), public.lights_by_id(text[]), public.lights_in_country(text),
+-- light_stick is for the Edge Function (service role) only.
+revoke execute on function public.light_stick(text, text, text, text, text, int, text, double precision, double precision, text, text, text) from public, anon, authenticated;
+grant execute on function public.light_stick(text, text, text, text, text, int, text, double precision, double precision, text, text, text) to service_role;
+grant execute on function public.light_points(), public.lights_by_id(text[]), public.lights_in_country(text),
                           public.remove_light(text, text), public.report_light(text)
   to anon, authenticated;
 

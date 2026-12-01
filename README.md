@@ -42,7 +42,12 @@ The first 50,000 map loads a month are free; one visit is one map load. Set a us
 2. **SQL Editor** → paste all of `supabase/supabase.sql` → **Run**. Change `CHANGE-ME-millennium-lights-salt` first. The script is safe to re-run.
 3. Copy the Project URL and the anon key from **Project Settings → API**.
 
-### 3. Contact form (e-mail)
+### 3. Server functions (lighting + contact e-mail)
+There are two small Supabase Edge Functions:
+- **`light`:** lights a lightstick and enforces one lightstick per person. Browsers can't write to the database directly.
+- **`contact`:** sends the contact form by e-mail.
+
+Both use the same secrets.
 Messages are sent by a Supabase Edge Function through Resend. The recipient address exists only as a server secret: it is never in the site's code or in any browser request.
 1. Create a resend.com account, verify `bsbarmy.com` and create an API key.
 2. With the Supabase CLI, from this folder:
@@ -54,8 +59,12 @@ Messages are sent by a Supabase Edge Function through Resend. The recipient addr
    supabase secrets set RESEND_API_KEY="re_..."
    supabase secrets set ALLOWED_ORIGINS="https://bsbarmy.com,https://www.bsbarmy.com"
    supabase secrets set CONTACT_SALT="any long random text"
+   supabase functions deploy light
    supabase functions deploy contact
    ```
+   You can also do this in the Supabase dashboard: under **Edge Functions**, create functions named exactly `light` and `contact` and paste the code from `supabase/functions/…/index.ts`, then add the secrets under **Edge Functions → Secrets**.
+
+**The site can't light lightsticks until the `light` function is deployed**, because the database only accepts lightsticks through it.
 Optional bot check: put a Cloudflare Turnstile site key in `VITE_TURNSTILE_SITE_KEY`, then run `supabase secrets set TURNSTILE_SECRET="..."`.
 
 ### 4. Vercel
@@ -66,6 +75,20 @@ Optional bot check: put a Cloudflare Turnstile site key in `VITE_TURNSTILE_SITE_
    - `SUPABASE_URL`, `SUPABASE_ANON_KEY`: the same two values again, used by the share functions
    - `VITE_TURNSTILE_SITE_KEY`, optional
 3. **Settings → Domains:** add `bsbarmy.com` and `www.bsbarmy.com`, and redirect www to `bsbarmy.com`. DNS, Search Console and Bing steps are in `SEO-GUIDE.md`.
+
+## One lightstick per fan
+Every field in the form is required. To stop one person from lighting many lightsticks, without accounts or e-mail, these layers work together:
+1. **This browser:** if it already lit a lightstick that is on the map or awaiting approval, the form shows "You've already lit your lightstick" instead.
+2. **Per device:** each browser gets an anonymous random ID, kept in localStorage and a cookie. The server allows one lightstick per ID.
+3. **Per connection:** at most 3 lightsticks per day from the same internet connection, which leaves room for a family sharing Wi-Fi.
+4. **No copies:** the same message can't be published twice within 30 days.
+5. **Bots:** an invisible Cloudflare Turnstile check, active once `VITE_TURNSTILE_SITE_KEY` (Vercel) and `TURNSTILE_SECRET` (Supabase) are set.
+
+IPs and device IDs are only stored as salted hashes. The limits are in `light_stick` in `supabase/supabase.sql`.
+
+Someone determined, using several devices with a VPN or private windows, can still add a few more. For that, rely on moderation and reports. Approved by the owner: no e-mail step.
+
+If a fan removes their own lightstick in "Find my lightstick", their device can light a new one.
 
 ## City placement
 When a fan types their city, the form suggests matching places in the chosen country using Photon (photon.komoot.io), a free search service over OpenStreetMap data. No account or key is needed.

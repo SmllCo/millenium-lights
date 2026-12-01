@@ -3,17 +3,47 @@ import { useApp } from '../AppContext';
 import { LightStick } from '../components/LightStick';
 import { SheetHead } from '../components/Sheet';
 import { cname, COUNTRIES } from '../lib/countries';
+import { deviceId } from '../lib/device';
+import { mountTurnstile, turnstileOn } from '../lib/turnstile';
 import { Color, DET, mine, store } from '../lib/store';
 import { toast } from '../lib/toast';
 import { LS, rid } from '../lib/util';
 import { placeFor, placeInCity } from '../lib/world';
-import { CityHit, findCity, searchCities } from '../lib/geocode';
+import { CityHit, lookupCity, searchCities } from '../lib/geocode';
 
 type Draft = { color: Color; name: string; country: string; city: string; since: string; msg: string; cityPos?: CityHit | null };
 const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const EMPTY: Draft = { color: 'blue', name: '', country: '', city: '', since: '', msg: '', cityPos: null };
 
+/** One lightstick per fan: if this device already lit one that is still on the map (or awaiting approval), say so. */
 export function FormPanel() {
+  const { close, open } = useApp();
+  const [gate, setGate] = useState<'checking' | 'open' | 'lit'>('checking');
+  useEffect(() => {
+    const own = mine.all();
+    if (!own.length) { setGate('open'); return; }
+    store.byIds(own.map((m) => m.id))
+      .then((a) => setGate(a.some((d) => d.status === 'published' || d.status === 'pending') ? 'lit' : 'open'))
+      .catch(() => setGate('open'));   // offline: the server still enforces the rule
+  }, []);
+  if (gate === 'checking') return (<><SheetHead title="Light your lightstick" onClose={close} /><div className="sh-b"><p className="meta">One moment…</p></div></>);
+  if (gate === 'lit') return <AlreadyLit onFind={() => open({ kind: 'find' })} onClose={close} />;
+  return <LightForm />;
+}
+
+function AlreadyLit({ onFind, onClose }: { onFind: () => void; onClose: () => void }) {
+  return (
+    <>
+      <SheetHead title="You’ve already lit your lightstick" onClose={onClose} />
+      <div className="sh-b">
+        <p className="prose" style={{ margin: '0 0 16px', color: '#c9d5ea' }}>Each fan lights one lightstick, and yours is already part of the world. Find it, share it, and invite other fans to add theirs.</p>
+        <button className="primary" onClick={onFind}>Find my lightstick</button>
+      </div>
+    </>
+  );
+}
+
+function LightForm() {
   const { close, lit } = useApp();
   const [draft, setDraft] = useState<Draft>(() => ({ ...EMPTY, ...LS.get<Partial<Draft>>('ml_draft', {}) }));
   const [err, setErr] = useState<Record<string, string>>({});
@@ -22,7 +52,10 @@ export function FormPanel() {
   const [motionOK, setMotionOK] = useState(false);
   const opened = useRef(Date.now());
   const hp = useRef<HTMLInputElement>(null);
-  const refs = { country: useRef<HTMLSelectElement>(null), since: useRef<HTMLInputElement>(null), msg: useRef<HTMLTextAreaElement>(null) };
+  const refs = { name: useRef<HTMLInputElement>(null), country: useRef<HTMLSelectElement>(null), city: useRef<HTMLInputElement>(null), since: useRef<HTMLInputElement>(null), msg: useRef<HTMLTextAreaElement>(null) };
+  const tsBox = useRef<HTMLDivElement>(null);
+  const bot = useRef<{ token: () => string; reset: () => void } | null>(null);
+  useEffect(() => { if (turnstileOn()) mountTurnstile(tsBox.current).then((t) => { bot.current = t; }); }, []);
 
   useEffect(() => { setMotionOK('DeviceMotionEvent' in window && matchMedia('(pointer:coarse)').matches); }, []);
   useEffect(() => { LS.set('ml_draft', draft); }, [draft]);
@@ -40,39 +73,48 @@ export function FormPanel() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const yr = new Date().getFullYear(), msg = draft.msg.trim();
+    const yr = new Date().getFullYear(), msg = draft.msg.trim(), name = draft.name.trim();
     const since = draft.since ? parseInt(draft.since, 10) : null;
     const er: Record<string, string> = {};
+    if (!name) er.name = 'Add your name or fan nickname.';
     if (!draft.country) er.country = 'Choose your country so your light can find its place.';
-    if (since != null && (since < 1993 || since > yr)) er.since = `Fan since should be between 1993 and ${yr}.`;
+    if (!draft.city.trim()) er.city = 'Add your city.';
+    if (since == null) er.since = 'Tell us since when you’ve been a fan.';
+    else if (since < 1993 || since > yr) er.since = `Fan since should be between 1993 and ${yr}.`;
     if (msg.length < 2) er.msg = 'Write a short message to light your stick.'; else if (msg.length > 500) er.msg = 'Keep it to 500 characters.';
     setErr(er);
-    if (er.country || er.since || er.msg) { (er.country ? refs.country : er.since ? refs.since : refs.msg).current?.focus(); return; }
-    // bot + rate protection on the device (the server repeats these checks)
+    const first = (['name', 'country', 'city', 'since', 'msg'] as const).find((k) => er[k]);
+    if (first) { refs[first].current?.focus(); return; }
+    // quick bot checks in the browser (the server repeats the real ones)
     if (hp.current?.value || Date.now() - opened.current < 2500) { setErr({ all: 'Something went wrong. Please try again in a moment.' }); return; }
-    const recent = LS.get<number[]>('ml_rate', []).filter((t) => Date.now() - t < 6e5);
-    if (recent.length >= 3) { setErr({ all: 'You’ve lit several lightsticks just now — please wait a few minutes before lighting another.' }); return; }
+    if (turnstileOn() && !bot.current?.token()) { setErr({ all: 'Just a second — we’re checking you’re not a robot. Try again in a moment.' }); return; }
     setBusy(true);
     const id = rid(10), token = rid(24);
-    // place the light in the real city when we can find it, otherwise somewhere inside the country
+    // place the light in the real city; only fall back to the country if the city search is unavailable
     let city = draft.city.trim(), lon: number, lat: number;
-    const hit = !city ? null : draft.cityPos && norm(draft.cityPos.name) === norm(city) ? draft.cityPos : await findCity(city, draft.country);
-    if (hit) { city = hit.name; [lon, lat] = placeInCity(hit.lon, hit.lat, id); }
+    const hit = draft.cityPos && norm(draft.cityPos.name) === norm(city) ? draft.cityPos : await lookupCity(city, draft.country);
+    if (hit === 'none') { setBusy(false); setErr({ city: `We couldn’t find “${city}” in ${cname(draft.country)}. Check the spelling or choose a nearby city.` }); refs.city.current?.focus(); return; }
+    if (hit !== 'error') { city = hit.name; [lon, lat] = placeInCity(hit.lon, hit.lat, id); }
     else [lon, lat] = placeFor(draft.country, city, id);
-    const doc = { id, color: draft.color, name: draft.name.trim().slice(0, 40), country: draft.country, city: city.slice(0, 60), since, msg: msg.slice(0, 500), at: Date.now(), lon: +lon.toFixed(3), lat: +lat.toFixed(3) };
+    const doc = { id, color: draft.color, name: name.slice(0, 40), country: draft.country, city: city.slice(0, 60), since, msg: msg.slice(0, 500), at: Date.now(), lon: +lon.toFixed(3), lat: +lat.toFixed(3) };
     let status: string;
-    try { status = await store.light(doc, token); }
-    catch { setBusy(false); setErr({ all: 'Your lightstick could not be saved. Please try again.' }); return; }
-    if (status === 'rate_limited') { setBusy(false); setErr({ all: 'Lots of lightsticks were lit from your connection just now — please wait a few minutes.' }); return; }
+    try { status = await store.light(doc, token, deviceId(), bot.current?.token() || ''); }
+    catch { setBusy(false); bot.current?.reset(); setErr({ all: 'Your lightstick could not be saved. Please try again.' }); return; }
+    const problems: Record<string, string> = {
+      already_lit: 'This device has already lit a lightstick. Each fan lights one — find yours with “Find my lightstick”.',
+      rate_limited: 'Several lightsticks were already lit from your connection today. Please try again tomorrow.',
+      duplicate: 'This exact message is already shining on the map. Make yours a little more personal!',
+      bot_check: 'We couldn’t confirm you’re not a robot. Please try again.',
+    };
+    if (problems[status]) { setBusy(false); bot.current?.reset(); setErr({ all: problems[status] }); return; }
     const st = status === 'published' ? 'published' : 'pending';
-    recent.push(Date.now()); LS.set('ml_rate', recent);
     mine.set([...mine.all(), { id, token, at: doc.at }]);
     if (st === 'published') DET.set(id, { ...doc, status: st });
     LS.set('ml_draft', { ...draft, msg: '' });
     lit({ id, color: doc.color, lon: doc.lon, lat: doc.lat, country: doc.country, at: doc.at, status: st }, shake);
   };
 
-  const who = [draft.name.trim() || 'A BSB Army fan', [draft.city.trim(), draft.country ? cname(draft.country) : ''].filter(Boolean).join(', '), draft.since ? 'Fan since ' + draft.since : ''].filter(Boolean).join(' · ');
+  const who = [draft.name.trim() || 'Your name', [draft.city.trim(), draft.country ? cname(draft.country) : ''].filter(Boolean).join(', '), draft.since ? 'Fan since ' + draft.since : ''].filter(Boolean).join(' · ');
   return (
     <>
       <SheetHead title="Light your lightstick" onClose={close} />
@@ -87,8 +129,9 @@ export function FormPanel() {
                 </button>
               ))}
             </div>
-            <label className="lbl" htmlFor="fName">Name or fan nickname <em>(optional)</em></label>
-            <input className="in" id="fName" maxLength={40} autoComplete="nickname" placeholder="Anonymous is lovely, too" value={draft.name} onChange={set('name')} />
+            <label className="lbl" htmlFor="fName">Name or fan nickname</label>
+            <input ref={refs.name} className="in" id="fName" maxLength={40} autoComplete="nickname" required placeholder="Your name or fan nickname" value={draft.name} onChange={set('name')} aria-invalid={!!err.name} aria-describedby="eN" />
+            <div className="err" id="eN">{err.name}</div>
             <label className="lbl" htmlFor="fCountry">Country</label>
             <select ref={refs.country} className="in" id="fCountry" required value={draft.country} onChange={set('country')} aria-invalid={!!err.country} aria-describedby="eC">
               <option value="">Choose a country</option>
@@ -96,17 +139,18 @@ export function FormPanel() {
             </select>
             <div className="err" id="eC">{err.country}</div>
             <div className="row2">
-              <div><label className="lbl" htmlFor="fCity">City <em>(optional)</em></label>
-                <CityField value={draft.city} country={draft.country}
+              <div><label className="lbl" htmlFor="fCity">City</label>
+                <CityField inputRef={refs.city} invalid={!!err.city} value={draft.city} country={draft.country}
                   onType={(v) => setDraft((d) => ({ ...d, city: v, cityPos: d.cityPos && norm(d.cityPos.name) === norm(v) ? d.cityPos : null }))}
                   onPick={(h) => setDraft((d) => ({ ...d, city: h.name, cityPos: h }))} />
               </div>
-              <div><label className="lbl" htmlFor="fSince">Fan since <em>(optional)</em></label><input ref={refs.since} className="in" id="fSince" inputMode="numeric" maxLength={4} placeholder="1996" value={draft.since} onChange={set('since')} aria-describedby="eS" /></div>
+              <div><label className="lbl" htmlFor="fSince">Fan since</label><input ref={refs.since} className="in" id="fSince" inputMode="numeric" maxLength={4} required placeholder="1996" value={draft.since} onChange={set('since')} aria-invalid={!!err.since} aria-describedby="eS" /></div>
             </div>
+            <div className="err" id="eCity">{err.city}</div>
             <div className="err" id="eS">{err.since}</div>
             {draft.city.trim() && !draft.country ? <div className="hint">Choose your country to find your city on the map.</div> : null}
             <label className="lbl" htmlFor="fMsg">Personal message</label>
-            <textarea ref={refs.msg} className="in" id="fMsg" maxLength={500} placeholder="A favorite memory, a message for the Boys, or what being part of the BSB Army means to you…" value={draft.msg} onChange={set('msg')} aria-describedby="eM" />
+            <textarea ref={refs.msg} className="in" id="fMsg" maxLength={500} required aria-invalid={!!err.msg} placeholder="A favorite memory, a message for the Boys, or what being part of the BSB Army means to you…" value={draft.msg} onChange={set('msg')} aria-describedby="eM" />
             <div className="count">{draft.msg.length}/500</div>
             <div className="err" id="eM">{err.msg}</div>
             <input ref={hp} className="hp" tabIndex={-1} autoComplete="off" aria-hidden="true" />
@@ -121,9 +165,10 @@ export function FormPanel() {
             {motionOK ? (
               <label className="toggle"><input type="checkbox" checked={shake} onChange={(e) => toggleShake(e.target.checked)} /> Shake your phone to light it <em style={{ fontStyle: 'normal', opacity: .7 }}>(optional)</em></label>
             ) : null}
+            <div ref={tsBox} className="ts" />
             <button className="primary go" type="submit" disabled={busy}>{busy ? 'Lighting…' : 'Light my lightstick'}</button>
             <div className="err" role="alert" style={{ textAlign: 'center' }}>{err.all}</div>
-            <p className="note">No account needed. Messages are checked against our community guidelines.</p>
+            <p className="note">No account needed. One lightstick per fan. Messages are checked against our community guidelines.</p>
           </div>
         </form>
       </div>
@@ -132,7 +177,7 @@ export function FormPanel() {
 }
 
 /** City input with suggestions from OpenStreetMap, limited to the chosen country. */
-function CityField({ value, country, onType, onPick }: { value: string; country: string; onType: (v: string) => void; onPick: (h: CityHit) => void }) {
+function CityField({ value, country, onType, onPick, inputRef, invalid }: { value: string; country: string; onType: (v: string) => void; onPick: (h: CityHit) => void; inputRef?: any; invalid?: boolean }) {
   const [hits, setHits] = useState<CityHit[]>([]);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -161,7 +206,7 @@ function CityField({ value, country, onType, onPick }: { value: string; country:
   const showList = open && hits.length > 0;
   return (
     <div className="cityf">
-      <input className="in" id="fCity" maxLength={60} autoComplete="off" placeholder="Your city" value={value}
+      <input ref={inputRef} className="in" id="fCity" maxLength={60} autoComplete="off" required placeholder="Your city" value={value} aria-invalid={invalid} aria-describedby="eCity"
         role="combobox" aria-autocomplete="list" aria-expanded={showList} aria-controls="cityList"
         aria-activedescendant={showList && active >= 0 ? 'city-' + active : undefined}
         onChange={(e) => { setTyped(true); setOpen(true); onType(e.target.value); }}
@@ -177,7 +222,7 @@ function CityField({ value, country, onType, onPick }: { value: string; country:
           <li className="attr" aria-hidden="true">City search © OpenStreetMap contributors</li>
         </ul>
       ) : null}
-      {state === 'none' && value.trim().length >= 2 ? <div className="hint">We couldn’t find that city. Your light will shine elsewhere in your country.</div> : null}
+      {state === 'none' && value.trim().length >= 2 ? <div className="hint">No matching city found in this country yet — check the spelling.</div> : null}
     </div>
   );
 }

@@ -33,15 +33,26 @@ export const store = {
     }
     return !sb;
   },
-  // light a stick; the server decides whether it is published or waits for approval
-  async light(doc: NewLight, token: string): Promise<string> {
+  // light a stick through the "light" Edge Function, which enforces one lightstick per person.
+  // Returns 'published' | 'pending' | 'already_lit' | 'rate_limited' | 'duplicate' | 'bot_check'.
+  async light(doc: NewLight, token: string, device: string, turnstile = ''): Promise<string> {
     if (sb) {
-      const { data, error } = await sb.rpc('light_stick', { p_id: doc.id, p_color: doc.color, p_name: doc.name, p_country: doc.country, p_city: doc.city, p_since: doc.since, p_msg: doc.msg, p_lon: doc.lon, p_lat: doc.lat, p_token: token });
-      if (error) throw error;
-      return data;   // 'published' | 'pending' | 'rate_limited'
+      const r = await fetch(CONFIG.SUPABASE_URL.replace(/\/$/, '') + '/functions/v1/light', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: CONFIG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CONFIG.SUPABASE_ANON_KEY },
+        body: JSON.stringify({ ...doc, token, device, turnstile }),
+      });
+      const out = await r.json().catch(() => ({}));
+      if (r.ok && out.ok) return out.status;
+      if (out.error === 'bot_check') return 'bot_check';
+      throw new Error(out.error || 'light failed');
     }
+    // preview mode: the same rules, on this device only
+    const a = localAll();
+    if (a.some((d) => d.device === device)) return 'already_lit';
+    if (a.some((d) => String(d.msg).toLowerCase() === doc.msg.toLowerCase())) return 'duplicate';
     const status = AUTO_APPROVE && !needsReview(doc.msg + ' ' + doc.name + ' ' + doc.city) ? 'published' : 'pending';
-    const a = localAll(); a.push({ ...doc, status, th: await sha(token) }); LS.set('ml_local', a);
+    a.push({ ...doc, status, device, th: await sha(token) }); LS.set('ml_local', a);
     return status;
   },
   async points(): Promise<LightPoint[]> {

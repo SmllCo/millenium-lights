@@ -3,14 +3,7 @@ import { FormEvent, useEffect, useRef, useState } from 'react';
 import { CONFIG } from '../config';
 import { useApp } from '../AppContext';
 import { SheetHead } from '../components/Sheet';
-import { loadScript } from '../lib/util';
-
-let tsLoaded: Promise<boolean> | null = null;
-const loadTurnstile = () => {
-  if (!CONFIG.TURNSTILE_SITE_KEY) return Promise.resolve(false);
-  if (!tsLoaded) tsLoaded = loadScript('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit').then(() => true).catch(() => false);
-  return tsLoaded;
-};
+import { mountTurnstile } from '../lib/turnstile';
 
 export function ContactPanel() {
   const { close } = useApp();
@@ -18,15 +11,11 @@ export function ContactPanel() {
   const [err, setErr] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
-  const opened = useRef(Date.now()), hp = useRef<HTMLInputElement>(null), ts = useRef<HTMLDivElement>(null), token = useRef('');
+  const opened = useRef(Date.now()), hp = useRef<HTMLInputElement>(null), ts = useRef<HTMLDivElement>(null);
+  const bot = useRef<{ token: () => string; reset: () => void } | null>(null);
   const refs = { name: useRef<HTMLInputElement>(null), email: useRef<HTMLInputElement>(null), message: useRef<HTMLTextAreaElement>(null) };
 
-  useEffect(() => {
-    loadTurnstile().then((ok) => {
-      const T = (window as any).turnstile;
-      if (ok && T && ts.current) try { T.render(ts.current, { sitekey: CONFIG.TURNSTILE_SITE_KEY, theme: 'dark', callback: (t: string) => { token.current = t; }, 'expired-callback': () => { token.current = ''; } }); } catch { /* ignore */ }
-    });
-  }, []);
+  useEffect(() => { mountTurnstile(ts.current).then((t) => { bot.current = t; }); }, []);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -39,13 +28,13 @@ export function ContactPanel() {
     setErr(er);
     if (er.name || er.email || er.message) { (er.name ? refs.name : er.email ? refs.email : refs.message).current?.focus(); return; }
     setBusy(true);
-    const fail = () => { setBusy(false); setErr({ all: 'We couldn’t send your message. Please try again.' }); try { (window as any).turnstile?.reset(ts.current); token.current = ''; } catch { /* ignore */ } };
+    const fail = () => { setBusy(false); setErr({ all: 'We couldn’t send your message. Please try again.' }); bot.current?.reset(); };
     if (!CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY) return fail();
     try {
       const r = await fetch(CONFIG.SUPABASE_URL.replace(/\/$/, '') + '/functions/v1/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', apikey: CONFIG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CONFIG.SUPABASE_ANON_KEY },
-        body: JSON.stringify({ name, email, message, website: hp.current?.value || '', elapsed: Date.now() - opened.current, turnstile: token.current }),
+        body: JSON.stringify({ name, email, message, website: hp.current?.value || '', elapsed: Date.now() - opened.current, turnstile: bot.current?.token() || '' }),
       });
       const out = await r.json().catch(() => ({}));
       if (!r.ok || out.ok !== true) return fail();

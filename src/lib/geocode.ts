@@ -41,3 +41,12 @@ export async function findCity(city: string, country: string): Promise<CityHit |
     return hits.find((h) => norm(h.name) === norm(city)) || hits[0] || null;
   } catch { return null; } finally { clearTimeout(t); }
 }
+
+/** Like findCity, but says whether the city truly wasn't found ('none') or the search was unavailable ('error'). */
+export async function lookupCity(city: string, country: string): Promise<CityHit | 'none' | 'error'> {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 3500);
+  try {
+    const hits = await searchCities(city, country, ctl.signal);
+    return hits.find((h) => norm(h.name) === norm(city)) || hits[0] || 'none';
+  } catch { return 'error'; } finally { clearTimeout(t); }
+}
