@@ -3,7 +3,6 @@ import { CopyLink } from '../components/CopyLink';
 import { SheetHead } from '../components/Sheet';
 import { lightLink } from '../lib/share';
 import { DET, LightPoint } from '../lib/store';
-import { Social } from '../components/Social';
 
 export function PublishedPanel({ light }: { light: LightPoint }) {
   const { close, open, openLight, map } = useApp();
@@ -20,7 +19,6 @@ export function PublishedPanel({ light }: { light: LightPoint }) {
         <span className="lbl">Save your link</span>
         <CopyLink link={lightLink(light.id)} aria="Your lightstick link" />
         <p className="note" style={{ textAlign: 'left' }}>Open it on any device to find your lightstick again. To change your name, city or message later, use <b>Find my lightstick</b> on this device.</p>
-        <Social label="Follow for updates" />
       </div>
     </>
   );

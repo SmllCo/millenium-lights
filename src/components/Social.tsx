@@ -9,17 +9,15 @@ const ICON: Record<string, ReactNode> = {
   TikTok: <path d="M15.6 4.5c.3 1.9 1.5 3.2 3.4 3.4v3a6.6 6.6 0 0 1-3.4-1.1v5.3a5.2 5.2 0 1 1-5.2-5.2c.3 0 .5 0 .8.1v3.1a2.2 2.2 0 1 0 1.4 2V4.5h3Z" />,
 };
 
-/** "Follow Millennium Lights" links. Opens each profile in a new tab. */
-export function Social({ label = 'Follow Millennium Lights' }: { label?: string }) {
+/** Social profile icons (no text). Each opens in a new tab. */
+export function Social() {
   return (
     <div className="social">
-      <span className="lbl" style={{ margin: 0 }}>{label}</span>
       <div className="social-row">
         {SOCIAL.map((s) => (
           <a key={s.name} href={s.url} target="_blank" rel="noopener noreferrer me" aria-label={`Millennium Lights on ${s.name}`}
             onClick={() => track('social-click', { network: s.name })}>
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor" stroke="currentColor" strokeWidth="0">{ICON[s.name]}</svg>
-            <span>{s.name}</span>
           </a>
         ))}
       </div>
