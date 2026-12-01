@@ -9,7 +9,7 @@ import { mountTurnstile, turnstileOn } from '../lib/turnstile';
 import { Color, DET, mine, store } from '../lib/store';
 import { toast } from '../lib/toast';
 import { LS, rid } from '../lib/util';
-import { loadWorld, placeFor, placeInCity } from '../lib/world';
+import { loadWorld, placeInCity } from '../lib/world';
 import { CityHit, lookupCity, searchCities } from '../lib/geocode';
 
 type Draft = { color: Color; name: string; country: string; city: string; since: string; msg: string; cityPos?: CityHit | null };
@@ -92,12 +92,12 @@ function LightForm() {
     if (turnstileOn() && !bot.current?.token()) { setErr({ all: 'Just a second — we’re checking you’re not a robot. Try again in a moment.' }); return; }
     setBusy(true);
     const id = rid(10), token = rid(24);
-    // place the light in the real city; only fall back to the country if the city search is unavailable
+    // place the light in the real city; if no city source answers, ask to retry rather than guess a spot
     let city = draft.city.trim(), lon: number, lat: number;
     const hit = draft.cityPos && norm(draft.cityPos.name) === norm(city) ? draft.cityPos : await lookupCity(city, draft.country);
     if (hit === 'none') { setBusy(false); setErr({ city: `We couldn’t find “${city}” in ${cname(draft.country)}. Check the spelling or choose a nearby city.` }); refs.city.current?.focus(); return; }
     if (hit !== 'error') { city = hit.name; [lon, lat] = placeInCity(hit.lon, hit.lat, id); }
-    else { await Promise.race([loadWorld(), new Promise((r) => setTimeout(r, 2500))]); [lon, lat] = placeFor(draft.country, city, id); }
+    else { track('city-search-down'); setBusy(false); setErr({ city: 'We couldn’t look up your city just now. Please try again in a minute — or pick it from the suggestions.' }); refs.city.current?.focus(); return; }
     const doc = { id, color: draft.color, name: name.slice(0, 40), country: draft.country, city: city.slice(0, 60), since, msg: msg.slice(0, 500), at: Date.now(), lon: +lon.toFixed(3), lat: +lat.toFixed(3) };
     let status: string;
     try { status = await store.light(doc, token, deviceId(), bot.current?.token() || ''); }
@@ -179,7 +179,7 @@ function LightForm() {
   );
 }
 
-/** City input with suggestions from OpenStreetMap, limited to the chosen country. */
+/** City input with suggestions (OpenStreetMap, GeoNames as backup), limited to the chosen country. */
 function CityField({ value, country, onType, onPick, inputRef, invalid }: { value: string; country: string; onType: (v: string) => void; onPick: (h: CityHit) => void; inputRef?: any; invalid?: boolean }) {
   const [hits, setHits] = useState<CityHit[]>([]);
   const [open, setOpen] = useState(false);
@@ -222,7 +222,7 @@ function CityField({ value, country, onType, onPick, inputRef, invalid }: { valu
               {h.name}{h.region && h.region !== h.name ? <small>{h.region}</small> : null}
             </li>
           ))}
-          <li className="attr" aria-hidden="true">City search © OpenStreetMap contributors</li>
+          <li className="attr" aria-hidden="true">City search © OpenStreetMap contributors · GeoNames</li>
         </ul>
       ) : null}
       {state === 'none' && value.trim().length >= 2 ? <div className="hint">No matching city found in this country yet — check the spelling.</div> : null}
