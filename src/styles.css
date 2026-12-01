@@ -197,3 +197,6 @@ h1{text-transform:uppercase}
 .hint{font-size:12px;color:var(--ink2);margin-top:6px}
 
 .ts:empty{display:none}.ts{margin-top:14px;display:flex;justify-content:center}
+
+/* Keep the footer text clear of the Mapbox logo and attribution on phones (must come after .ui) */
+@media (max-width:759px){.ui{padding-bottom:calc(var(--safeB) + 36px)}}

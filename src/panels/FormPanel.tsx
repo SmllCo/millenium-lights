@@ -8,7 +8,7 @@ import { mountTurnstile, turnstileOn } from '../lib/turnstile';
 import { Color, DET, mine, store } from '../lib/store';
 import { toast } from '../lib/toast';
 import { LS, rid } from '../lib/util';
-import { placeFor, placeInCity } from '../lib/world';
+import { loadWorld, placeFor, placeInCity } from '../lib/world';
 import { CityHit, lookupCity, searchCities } from '../lib/geocode';
 
 type Draft = { color: Color; name: string; country: string; city: string; since: string; msg: string; cityPos?: CityHit | null };
@@ -57,6 +57,7 @@ function LightForm() {
   const bot = useRef<{ token: () => string; reset: () => void } | null>(null);
   useEffect(() => { if (turnstileOn()) mountTurnstile(tsBox.current).then((t) => { bot.current = t; }); }, []);
 
+  useEffect(() => { loadWorld(); }, []);
   useEffect(() => { setMotionOK('DeviceMotionEvent' in window && matchMedia('(pointer:coarse)').matches); }, []);
   useEffect(() => { LS.set('ml_draft', draft); }, [draft]);
   const set = (k: keyof Draft) => (e: any) => setDraft((d) => ({ ...d, [k]: k === 'since' ? e.target.value.replace(/\D/g, '') : e.target.value, ...(k === 'country' ? { cityPos: null } : {}) }));
@@ -95,7 +96,7 @@ function LightForm() {
     const hit = draft.cityPos && norm(draft.cityPos.name) === norm(city) ? draft.cityPos : await lookupCity(city, draft.country);
     if (hit === 'none') { setBusy(false); setErr({ city: `We couldn’t find “${city}” in ${cname(draft.country)}. Check the spelling or choose a nearby city.` }); refs.city.current?.focus(); return; }
     if (hit !== 'error') { city = hit.name; [lon, lat] = placeInCity(hit.lon, hit.lat, id); }
-    else [lon, lat] = placeFor(draft.country, city, id);
+    else { await Promise.race([loadWorld(), new Promise((r) => setTimeout(r, 2500))]); [lon, lat] = placeFor(draft.country, city, id); }
     const doc = { id, color: draft.color, name: name.slice(0, 40), country: draft.country, city: city.slice(0, 60), since, msg: msg.slice(0, 500), at: Date.now(), lon: +lon.toFixed(3), lat: +lat.toFixed(3) };
     let status: string;
     try { status = await store.light(doc, token, deviceId(), bot.current?.token() || ''); }

@@ -4,7 +4,7 @@ import { SheetHead } from '../components/Sheet';
 import { CENT, cname } from '../lib/countries';
 import { DET, LightDetail, isDetail, store } from '../lib/store';
 import { fmt } from '../lib/util';
-import { FEAT } from '../lib/world';
+import { FEAT, loadWorld } from '../lib/world';
 import { LightRows } from './LightRows';
 
 export function ExplorePanel() {
@@ -15,6 +15,7 @@ export function ExplorePanel() {
   const by = useMemo(() => { const m = new Map<string, number>(); for (const L of lights) m.set(L.country, (m.get(L.country) || 0) + 1); return m; }, [lights]);
   const cs = useMemo(() => [...by.keys()].map((c) => ({ c, n: cname(c) })).sort((a, b) => a.n.localeCompare(b.n)), [by]);
 
+  useEffect(() => { loadWorld(); }, []);
   useEffect(() => { if (lights.length) store.recent().then((a) => { a.forEach((d) => DET.set(d.id, d)); setLatest(a); }).catch(() => setLatest('err')); }, []);  // eslint-disable-line
   const pickCountry = async (c: string) => {
     setCountry(c);

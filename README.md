@@ -59,10 +59,16 @@ Messages are sent by a Supabase Edge Function through Resend. The recipient addr
    supabase secrets set RESEND_API_KEY="re_..."
    supabase secrets set ALLOWED_ORIGINS="https://bsbarmy.com,https://www.bsbarmy.com"
    supabase secrets set CONTACT_SALT="any long random text"
-   supabase functions deploy light
-   supabase functions deploy contact
+   supabase functions deploy light --no-verify-jwt
+   supabase functions deploy contact --no-verify-jwt
    ```
    You can also do this in the Supabase dashboard: under **Edge Functions**, create functions named exactly `light` and `contact` and paste the code from `supabase/functions/…/index.ts`, then add the secrets under **Edge Functions → Secrets**.
+
+**Turn off JWT verification on both functions.** In the dashboard: Edge Functions → *function* → Settings → disable "Enforce JWT verification" (the CLI flag above does the same).
+
+Browsers ask the function for permission before sending (a CORS "preflight"), and that request carries no key. With JWT verification on, Supabase rejects it and the browser shows *"Response to preflight request doesn't pass access control check"*.
+
+This is safe: both functions only accept your own domains (`ALLOWED_ORIGINS`) and do their own checks.
 
 **The site can't light lightsticks until the `light` function is deployed**, because the database only accepts lightsticks through it.
 Optional bot check: put a Cloudflare Turnstile site key in `VITE_TURNSTILE_SITE_KEY`, then run `supabase secrets set TURNSTILE_SECRET="..."`.

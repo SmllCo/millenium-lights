@@ -1,4 +1,4 @@
-// Country outlines (loaded once from a CDN) — used only to place each light at an
+// Country outlines (loaded once from a CDN, only when needed) — used only to place each light at an
 // approximate point inside its country, never shown on screen.
 import { geoArea, geoBounds, geoCentroid, geoContains, geoDistance } from 'd3-geo';
 import { CENT, COUNTRIES } from './countries';
@@ -24,18 +24,33 @@ function rewind(geo: any) {
   return geo;
 }
 const NAME2ISO: Record<string, string> = {};
-COUNTRIES.forEach((o) => { NAME2ISO[o.n.toLowerCase()] = o.c; });
+COUNTRIES.forEach((o) => { NAME2ISO[o.n.toLowerCase().replace(/’/g, "'")] = o.c; });
 Object.assign(NAME2ISO, { 'united states': 'US', 'united states of america': 'US', 'russia': 'RU', 'south korea': 'KR', 'korea': 'KR', 'dem. rep. korea': 'KP', 'czech rep.': 'CZ', 'czechia': 'CZ', 'dem. rep. congo': 'CD', 'congo': 'CG', 'bosnia and herz.': 'BA', "côte d'ivoire": 'CI', 'central african rep.': 'CF', 'dominican rep.': 'DO', 's. sudan': 'SS', 'eq. guinea': 'GQ', 'lao pdr': 'LA', 'macedonia': 'MK', 'w. sahara': 'EH', 'solomon is.': 'SB', 'falkland is.': 'FK', 'fr. s. antarctic lands': 'TF', 'n. cyprus': 'CY', 'myanmar': 'MM', 'vietnam': 'VN', 'united kingdom': 'GB' });
 
+// Natural Earth country shapes (world-atlas, ~100 KB TopoJSON). Decoded here so no extra library is needed.
+function topoFeatures(topo: any, name: string) {
+  const tf = topo.transform;
+  const arcs: number[][][] = topo.arcs.map((arc: number[][]) => {
+    let x = 0, y = 0;
+    return arc.map(([a, b]) => (tf ? (x += a, y += b, [x * tf.scale[0] + tf.translate[0], y * tf.scale[1] + tf.translate[1]]) : [a, b]));
+  });
+  const ring = (idx: number[]) => { const pts: number[][] = []; idx.forEach((i, k) => { const a = i < 0 ? arcs[~i].slice().reverse() : arcs[i]; pts.push(...(k ? a.slice(1) : a)); }); return pts; };
+  return topo.objects[name].geometries.map((g: any) => ({
+    type: 'Feature', id: g.id, properties: g.properties || {},
+    geometry: g.type === 'Polygon' ? { type: 'Polygon', coordinates: g.arcs.map(ring) }
+      : g.type === 'MultiPolygon' ? { type: 'MultiPolygon', coordinates: g.arcs.map((p: number[][]) => p.map(ring)) } : null,
+  })).filter((f: any) => f.geometry);
+}
+Object.assign(NAME2ISO, { "côte d'ivoire": 'CI', 'eswatini': 'SZ', 'north korea': 'KP', 'laos': 'LA', 'kosovo': 'XK', 'palestine': 'PS', 'somaliland': 'SO', 'taiwan': 'TW', 'north macedonia': 'MK', 'turkey': 'TR', 'brunei': 'BN', 'timor-leste': 'TL', 'bahamas': 'BS', 'the bahamas': 'BS', 'syria': 'SY', 'iran': 'IR', 'bolivia': 'BO', 'venezuela': 'VE', 'tanzania': 'TZ', 'moldova': 'MD', 'greenland': 'GL', 'puerto rico': 'PR', 'new caledonia': 'NC' });
+
 let loading: Promise<void> | null = null;
+/** Loads country shapes once (only when a panel needs them). */
 export function loadWorld() {
   if (loading) return loading;
-  const base = 'https://cdn.jsdelivr.net/npm/@amcharts/amcharts4-geodata@';
   const w = window as any;
   const tries = [
-    async () => (await import(/* @vite-ignore */ base + '4.1.28/worldLow.js')).default,
-    async () => (await import(/* @vite-ignore */ base + '4/worldLow/+esm')).default,
-    async () => { await loadScript(base + '4/dist/script/worldLow.js'); return w.am4geodata_worldLow; },
+    async () => { const r = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json'); if (!r.ok) throw 0; return { features: topoFeatures(await r.json(), 'countries') }; },
+    async () => { const r = await fetch('https://unpkg.com/world-atlas@2.0.2/countries-110m.json'); if (!r.ok) throw 0; return { features: topoFeatures(await r.json(), 'countries') }; },
     async () => { w.echarts = { registerMap: (_n: string, g: any) => { w.__ecw = g; } }; await loadScript('https://cdn.jsdelivr.net/npm/echarts@4.9.0/map/js/world.js'); return decodeEc(w.__ecw); },
   ];
   loading = (async () => {
@@ -45,8 +60,8 @@ export function loadWorld() {
         const feats = (fc?.features || []).filter((f: any) => f.geometry);
         if (feats.length < 100) continue;
         for (const f of feats) {
-          let id = String(f.id || f.properties?.id || f.properties?.iso_a2 || '');
-          if (!/^[A-Z]{2}$/.test(id)) id = NAME2ISO[String(f.properties?.name || '').toLowerCase()] || '';
+          let id = String(f.properties?.iso_a2 || (typeof f.id === 'string' && /^[A-Z]{2}$/.test(f.id) ? f.id : ''));
+          if (!/^[A-Z]{2}$/.test(id)) id = NAME2ISO[String(f.properties?.name || '').toLowerCase().replace(/’/g, "'")] || '';
           if (!id || FEAT.has(id)) continue;
           try {
             const geo = rewind(f.geometry), c = geoCentroid(geo), b = geoBounds(geo) as any;

@@ -3,7 +3,8 @@ import { useApp } from '../AppContext';
 import { SheetHead } from '../components/Sheet';
 import { CENT, COUNTRIES, guessCountry } from '../lib/countries';
 import { mine } from '../lib/store';
-import { FEAT } from '../lib/world';
+import { FEAT, loadWorld } from '../lib/world';
+import { useEffect } from 'react';
 
 export function AreaPanel() {
   const { close, map, points } = useApp();
@@ -11,6 +12,7 @@ export function AreaPanel() {
   const [c, setC] = useState(() => guessCountry(own?.country));
   const [err, setErr] = useState('');
   const [finding, setFinding] = useState(false);
+  useEffect(() => { loadWorld(); }, []);
   const go = (code = c) => {
     if (!code) return;
     const f = FEAT.get(code), big = f && f.r > .35, tiny = f && f.r < .06;

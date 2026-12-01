@@ -11,7 +11,6 @@ import { fmt, LS } from './lib/util';
 import { Mode, resolveMode } from './lib/palette';
 import { lightIdFromUrl, syncRoute } from './lib/route';
 import { DET, LightPoint, store } from './lib/store';
-import { loadWorld } from './lib/world';
 import { toast } from './lib/toast';
 import { PanelView, panelMeta } from './panels';
 
@@ -62,7 +61,6 @@ export default function App({ initialPath = '/' }: { initialPath?: string }) {
   // start-up: preferences, data, country shapes
   useEffect(() => {
     setMode(LS.get<Mode>('ml_mode', 'now'));
-    loadWorld();
     let t: any;
     store.init().then((isLocal) => { setLocal(isLocal); refresh(true); if (!isLocal) t = setInterval(() => { if (!document.hidden) refresh(); }, 90000); });
     const c = setInterval(() => setClock((x) => x + 1), 60000);   // "Now" lighting follows the clock
