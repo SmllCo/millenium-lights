@@ -21,7 +21,7 @@ function Head({ title, onClose }: { title: string; onClose: () => void }) {
   );
 }
 
-export function MilestonePanel({ t }: { t: number }) {
+export function MilestonePanel({ t, link }: { t: number; link?: boolean }) {
   const { close, open, map } = useApp();
   return (
     <div className="ms">
@@ -30,7 +30,7 @@ export function MilestonePanel({ t }: { t: number }) {
       <div className="sh-b">
         <p className="ms-tag">Larger than life. Brighter together.</p>
         <button className="primary" onClick={() => { close(); map.current?.reset(); }}>Back to the world</button>
-        <button className="link ms-share" onClick={() => open({ kind: 'mshare', t, light: null })}>Share this milestone</button>
+        <button className="link ms-share" onClick={() => open({ kind: 'mshare', t, light: null, link })}>Share this milestone</button>
       </div>
     </div>
   );

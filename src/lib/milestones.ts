@@ -48,7 +48,7 @@ export async function refreshMilestones() {
 /** Server time now (the server clock decides the 48-hour window, not the visitor's clock). */
 const serverNow = () => (cache ? cache.now + (Date.now() - cache.fetched) : Date.now());
 
-export type Due = { threshold: number; mine?: string } | null;
+export type Due = { threshold: number; mine?: string; link?: boolean } | null;
 /**
  * The celebration this browser should see automatically, if any:
  * 1) a milestone lit by this device's own lightstick that it hasn't celebrated yet (any time — it was theirs);

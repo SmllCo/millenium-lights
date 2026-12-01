@@ -32,7 +32,7 @@ export function PanelView({ panel }: { panel: Panel }) {
     case 'pending': return <PendingPanel id={panel.id} />;
     case 'unavailable': return <UnavailablePanel />;
     case 'awaiting': return <AwaitingPanel />;
-    case 'milestone': return <MilestonePanel t={panel.t} />;
+    case 'milestone': return <MilestonePanel t={panel.t} link={panel.link} />;
     case 'milestone-mine': return <MilestoneMinePanel t={panel.t} id={panel.id} />;
     case 'mshare': return <MilestoneSharePanel t={panel.t} light={panel.light} />;
   }

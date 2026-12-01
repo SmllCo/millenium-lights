@@ -78,7 +78,7 @@ export default function App({ initialPath = '/' }: { initialPath?: string }) {
     try { await refreshMilestones(); } catch { /* celebrations are optional */ }
     if (first) {   // a shared /milestone/<n> link opens that milestone, even after its 48 hours
       const t = milestoneFromUrl();
-      if (t) { if (achieved().some((m) => m.threshold === t)) explicit.current = { threshold: t }; else try { history.replaceState(null, '', '/' + location.search); } catch { /* ignore */ } }
+      if (t) { if (achieved().some((m) => m.threshold === t)) explicit.current = { threshold: t, link: true }; else try { history.replaceState(null, '', '/' + location.search); } catch { /* ignore */ } }
     }
     maybeCelebrate();
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -108,7 +108,7 @@ export default function App({ initialPath = '/' }: { initialPath?: string }) {
     } else {
       markSeen(due.threshold);
       track('milestone-shown', { threshold: due.threshold, who: 'everyone' });
-      show({ kind: 'milestone', t: due.threshold });
+      show({ kind: 'milestone', t: due.threshold, link: due.link });
     }
   }, [show]);
   useEffect(() => { busy.current = { open, cer: !!cer, loaded }; if (!open && !cer && loaded) maybeCelebrate(); }, [open, cer, loaded, maybeCelebrate]);

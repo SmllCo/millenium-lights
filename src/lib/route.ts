@@ -9,7 +9,8 @@ export function syncRoute(open: boolean, panel: Panel | null) {
     if (panel.kind === 'about') { path = '/about'; title = ABOUT_TITLE; push = !!panel.push; }
     else if (panel.kind === 'light') { path = '/light/' + panel.light.id; title = 'A lightstick from ' + cname(panel.light.country) + ' | Millennium Lights'; }
     else if (panel.kind === 'unavailable' || panel.kind === 'awaiting') path = '/light/' + panel.id;
-    else if (panel.kind === 'milestone' || panel.kind === 'mshare') { path = '/milestone/' + panel.t; title = `Millennium Lights | ${panel.t.toLocaleString('en-US')} Lights and Counting`; }
+    // only a shared /milestone/<n> link shows that address; the automatic celebration stays on / (so it isn't counted as an extra page view)
+    else if ((panel.kind === 'milestone' || panel.kind === 'mshare') && panel.link) { path = '/milestone/' + panel.t; title = `Millennium Lights | ${panel.t.toLocaleString('en-US')} Lights and Counting`; }
   }
   document.title = title;
   if (location.pathname + location.hash === path) return;
