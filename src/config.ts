@@ -11,6 +11,12 @@ export const CONFIG = {
   UMAMI_SRC: env.VITE_UMAMI_SRC || 'https://cloud.umami.is/script.js',
   SITE: 'https://bsbarmy.com/',                          // canonical address used in share links
 };
+// Official Millennium Lights social accounts (shown in About and after lighting; also listed for search engines).
+export const SOCIAL = [
+  { name: 'Facebook', url: 'https://www.facebook.com/bsbmillenniumlights' },
+  { name: 'Instagram', url: 'https://www.instagram.com/millenniumlights' },
+  { name: 'TikTok', url: 'https://www.tiktok.com/@millenniumlights' },
+] as const;
 export const AUTO_APPROVE = true;   // preview mode only; with Supabase the server decides
 export const GOAL = 1_000_000;
 export const BLUE = '#62BCFF', WHITE = '#F5FAFF';

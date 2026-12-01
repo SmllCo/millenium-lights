@@ -226,3 +226,8 @@ h1{text-transform:uppercase}
 @media (prefers-reduced-motion:reduce){.ms-p i{animation:none;opacity:.35}}
 .tip{margin:10px 0 2px;padding:10px 12px;border-radius:12px;background:rgba(98,188,255,.08);border:1px solid rgba(98,188,255,.18);color:#c9d5ea;font-size:13.5px;line-height:1.45}
 .tip .link{font-size:13.5px;color:#e9f3ff;padding:0}
+.social{border-top:1px solid var(--line);padding:12px 0 4px;margin-top:10px}
+.social-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.social-row a{display:inline-flex;align-items:center;gap:7px;padding:7px 12px 7px 10px;border:1px solid var(--line);border-radius:999px;color:var(--ink);text-decoration:none;font-size:14px;transition:background .2s,border-color .2s}
+.social-row a:hover{background:rgba(146,169,207,.1);border-color:rgba(146,169,207,.4)}
+.social-row svg{opacity:.9}
