@@ -1,5 +1,5 @@
 // Public settings. Set them as environment variables in Vercel (or a local .env file):
-//   VITE_MAPBOX_TOKEN, VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_TURNSTILE_SITE_KEY (optional)
+//   VITE_MAPBOX_TOKEN, VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_TURNSTILE_SITE_KEY (optional), VITE_UMAMI_WEBSITE_ID (optional)
 const env: Record<string, string | undefined> = ((import.meta as any).env || {}) as any;
 
 export const CONFIG = {
@@ -7,6 +7,8 @@ export const CONFIG = {
   SUPABASE_URL: env.VITE_SUPABASE_URL || '',            // empty = this-device preview mode
   SUPABASE_ANON_KEY: env.VITE_SUPABASE_ANON_KEY || '',
   TURNSTILE_SITE_KEY: env.VITE_TURNSTILE_SITE_KEY || '', // optional, pairs with TURNSTILE_SECRET on the server
+  UMAMI_WEBSITE_ID: env.VITE_UMAMI_WEBSITE_ID || '',     // optional visit stats (Umami Cloud); empty = off
+  UMAMI_SRC: env.VITE_UMAMI_SRC || 'https://cloud.umami.is/script.js',
   SITE: 'https://bsbarmy.com/',                          // canonical address used in share links
 };
 export const AUTO_APPROVE = true;   // preview mode only; with Supabase the server decides

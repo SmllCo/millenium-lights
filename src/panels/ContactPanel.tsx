@@ -1,5 +1,6 @@
 // Contact form. Messages go to a server function; the recipient address never reaches the browser.
 import { FormEvent, useEffect, useRef, useState } from 'react';
+import { track } from '../lib/analytics';
 import { CONFIG } from '../config';
 import { useApp } from '../AppContext';
 import { SheetHead } from '../components/Sheet';
@@ -39,7 +40,7 @@ export function ContactPanel() {
       const out = await r.json().catch(() => ({}));
       if (!r.ok || out.ok !== true) return fail();
     } catch { return fail(); }
-    setSent(true);
+    setSent(true); track('contact-sent');
   };
 
   if (sent) return (

@@ -80,7 +80,31 @@ Optional bot check: put a Cloudflare Turnstile site key in `VITE_TURNSTILE_SITE_
    - `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
    - `SUPABASE_URL`, `SUPABASE_ANON_KEY`: the same two values again, used by the share functions
    - `VITE_TURNSTILE_SITE_KEY`, optional
+   - `VITE_UMAMI_WEBSITE_ID`, optional (visit stats, see below)
 3. **Settings → Domains:** add `bsbarmy.com` and `www.bsbarmy.com`, and redirect www to `bsbarmy.com`. DNS, Search Console and Bing steps are in `SEO-GUIDE.md`.
+
+## Visit stats (Umami)
+Privacy-friendly analytics with Umami Cloud: no cookies, no cookie banner, and no names, messages, cities or lightstick IDs are ever sent.
+
+1. Create a free account at cloud.umami.is → **Add website** → domain `bsbarmy.com`.
+2. Copy its **Website ID** into Vercel as `VITE_UMAMI_WEBSITE_ID` (Production) and redeploy.
+3. Only visits on `bsbarmy.com` are counted (not previews or localhost). All `/light/<id>` pages are grouped as `/light`.
+
+Events (Umami → Events):
+
+| Event | When | Data |
+|---|---|---|
+| `lightstick-lit` | a lightstick is lit | color, country code |
+| `lightstick-blocked` | the one-per-fan or spam rules stopped one | reason |
+| `form-opened` | "Light your lightstick" opened | |
+| `explore-opened`, `find-opened`, `stats-opened` | those sheets opened | |
+| `light-viewed`, `group-viewed` | a lightstick or a cluster opened | |
+| `share-opened`, `shared` | share sheet opened / shared or link copied | what, how |
+| `contact-sent` | contact message accepted | |
+
+**Track each group separately** by sharing tagged links, e.g.
+`https://bsbarmy.com/?utm_source=fb-europe`, `?utm_source=fb-canada`, `?utm_source=whatsapp`.
+Umami shows them under **UTM**. Lightstick share links keep working as before.
 
 ## One lightstick per fan
 Every field in the form is required. To stop one person from lighting many lightsticks, without accounts or e-mail, these layers work together:

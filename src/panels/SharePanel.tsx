@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { track } from '../lib/analytics';
 import { CONFIG } from '../config';
 import { useApp } from '../AppContext';
 import { CopyLink } from '../components/CopyLink';
@@ -22,7 +23,8 @@ export function SharePanel({ light }: { light: LightDetail | null }) {
       if (file && navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], text, url: link });
       else if (navigator.share) await navigator.share({ title: 'Millennium Lights', text, url: link });
       else throw 0;
-    } catch (e: any) { if (!(e && e.name === 'AbortError')) copyText(link); }
+      track('shared', { what: light ? 'lightstick' : 'site', how: 'share-sheet' });
+    } catch (e: any) { if (!(e && e.name === 'AbortError')) { copyText(link); track('shared', { what: light ? 'lightstick' : 'site', how: 'copy-link' }); } }
   };
   return (
     <>

@@ -12,7 +12,14 @@ import { Mode, resolveMode } from './lib/palette';
 import { lightIdFromUrl, syncRoute } from './lib/route';
 import { DET, LightPoint, store } from './lib/store';
 import { toast } from './lib/toast';
+import { startAnalytics, track } from './lib/analytics';
 import { PanelView, panelMeta } from './panels';
+
+// Which sheets count as an event in the visit stats (opening a lightstick counts too, as "light-viewed").
+const TRACKED: Partial<Record<Panel['kind'], string>> = {
+  form: 'form-opened', explore: 'explore-opened', find: 'find-opened', stats: 'stats-opened',
+  share: 'share-opened', contact: 'contact-opened', light: 'light-viewed', group: 'group-viewed',
+};
 
 export default function App({ initialPath = '/' }: { initialPath?: string }) {
   const startAbout = initialPath === '/about';
@@ -35,7 +42,11 @@ export default function App({ initialPath = '/' }: { initialPath?: string }) {
   const lights = useMemo(() => [...points.values()].filter((l) => !hidden.has(l.id) && Number.isFinite(l.lon) && Number.isFinite(l.lat)), [points, hidden]);
   const countries = useMemo(() => new Set(lights.map((l) => l.country)).size, [lights]);
 
-  const show = useCallback((p: Panel) => { setPanel(p); setOpen(true); setPanelKey((k) => k + 1); }, []);
+  const show = useCallback((p: Panel) => {
+    if (TRACKED[p.kind]) track(TRACKED[p.kind]);
+    setPanel(p); setOpen(true); setPanelKey((k) => k + 1);
+  }, []);
+  useEffect(() => { startAnalytics(); }, []);
   const close = useCallback(() => {
     setOpen(false); setSelected(null);
     map.current?.ease(false);

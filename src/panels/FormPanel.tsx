@@ -1,4 +1,5 @@
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { track } from '../lib/analytics';
 import { useApp } from '../AppContext';
 import { LightStick } from '../components/LightStick';
 import { SheetHead } from '../components/Sheet';
@@ -107,8 +108,9 @@ function LightForm() {
       duplicate: 'This exact message is already shining on the map. Make yours a little more personal!',
       bot_check: 'We couldn’t confirm you’re not a robot. Please try again.',
     };
-    if (problems[status]) { setBusy(false); bot.current?.reset(); setErr({ all: problems[status] }); return; }
+    if (problems[status]) { track('lightstick-blocked', { reason: status }); setBusy(false); bot.current?.reset(); setErr({ all: problems[status] }); return; }
     const st = status === 'published' ? 'published' : 'pending';
+    track('lightstick-lit', { color: doc.color, country: doc.country });
     mine.set([...mine.all(), { id, token, at: doc.at }]);
     if (st === 'published') DET.set(id, { ...doc, status: st });
     LS.set('ml_draft', { ...draft, msg: '' });
