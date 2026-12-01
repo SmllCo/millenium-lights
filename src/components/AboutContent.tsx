@@ -18,8 +18,7 @@ export function AboutContent({ onContact }: { onContact?: () => void }) {
       </div>
       <details><summary>Privacy</summary><p>No account is needed. We store your lightstick color, the name or nickname you choose, your country, city and fan-since year, your message and the date. Lights are placed at an approximate position in your city, never your exact location. City search uses OpenStreetMap and GeoNames. To keep it to one lightstick per fan, we keep anonymous, scrambled versions of your connection and of a random ID saved in your browser — never your actual IP address. “Use my location” only moves your own map and is never saved. A private removal key stays on your device and is never part of your public link.</p></details>
       <details><summary>Community Guidelines</summary><p>Keep it kind and celebratory. No hate, harassment, personal information, links, advertising or spam. Messages with links or flagged words wait for a moderator. Anyone can report a message from its lightstick.</p></details>
-      <div className="crow"><button type="button" className="clink" onClick={onContact}>Contact</button></div>
-      <Social />
+      <div className="crow"><button type="button" className="clink" onClick={onContact}>Contact</button><Social /></div>
     </>
   );
 }

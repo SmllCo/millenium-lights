@@ -226,7 +226,7 @@ h1{text-transform:uppercase}
 @media (prefers-reduced-motion:reduce){.ms-p i{animation:none;opacity:.35}}
 .tip{margin:10px 0 2px;padding:10px 12px;border-radius:12px;background:rgba(98,188,255,.08);border:1px solid rgba(98,188,255,.18);color:#c9d5ea;font-size:13.5px;line-height:1.45}
 .tip .link{font-size:13.5px;color:#e9f3ff;padding:0}
-.social{padding:2px 0 6px}
-.social-row{display:flex;gap:4px;margin-left:-8px}
+.crow{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.social-row{display:flex;gap:2px;margin-right:-8px}
 .social-row a{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;color:var(--ink2);transition:color .2s,background .2s}
 .social-row a:hover,.social-row a:focus-visible{color:var(--ink);background:rgba(146,169,207,.1)}

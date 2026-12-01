@@ -12,15 +12,13 @@ const ICON: Record<string, ReactNode> = {
 /** Social profile icons (no text). Each opens in a new tab. */
 export function Social() {
   return (
-    <div className="social">
-      <div className="social-row">
+    <div className="social-row">
         {SOCIAL.map((s) => (
           <a key={s.name} href={s.url} target="_blank" rel="noopener noreferrer me" aria-label={`Millennium Lights on ${s.name}`}
             onClick={() => track('social-click', { network: s.name })}>
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor" stroke="currentColor" strokeWidth="0">{ICON[s.name]}</svg>
           </a>
         ))}
-      </div>
     </div>
   );
 }
