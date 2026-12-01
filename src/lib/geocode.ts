@@ -3,10 +3,9 @@
 // Open-Meteo geocoding (GeoNames data). Only the city's approximate position is used — never the visitor's own location.
 import { FEAT } from './world';
 
-export type CityHit = { name: string; region: string; lon: number; lat: number };
+export type CityHit = { name: string; region: string; lon: number; lat: number; big?: boolean };
 const PLACE_TYPES = new Set(['city', 'town', 'village', 'municipality', 'borough', 'suburb', 'hamlet', 'locality', 'quarter', 'neighbourhood']);
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
-const rank = (q: string) => (h: CityHit) => (norm(h.name) === norm(q) ? 0 : norm(h.name).startsWith(norm(q)) ? 1 : 2);
 
 async function photon(query: string, country: string, signal?: AbortSignal): Promise<CityHit[]> {
   const p = new URLSearchParams({ q: query, limit: '10', lang: 'en', osm_tag: 'place' });
@@ -27,7 +26,7 @@ async function photon(query: string, country: string, signal?: AbortSignal): Pro
     if (!Number.isFinite(lon) || !Number.isFinite(lat) || !pr.name) continue;
     const key = norm(pr.name) + '|' + (pr.state || '');
     if (seen.has(key)) continue; seen.add(key);
-    out.push({ name: String(pr.name), region: String(pr.state || pr.county || ''), lon, lat });
+    out.push({ name: String(pr.name), region: String(pr.state || pr.county || ''), lon, lat, big: pr.osm_value === 'city' || pr.osm_value === 'town' });
   }
   return out;
 }
@@ -44,7 +43,7 @@ async function openMeteo(query: string, country: string, signal?: AbortSignal): 
     if (!Number.isFinite(g.longitude) || !Number.isFinite(g.latitude) || !g.name) continue;
     const key = norm(g.name) + '|' + (g.admin1 || '');
     if (seen.has(key)) continue; seen.add(key);
-    out.push({ name: String(g.name), region: String(g.admin1 || ''), lon: g.longitude, lat: g.latitude });
+    out.push({ name: String(g.name), region: String(g.admin1 || ''), lon: g.longitude, lat: g.latitude, big: (g.population || 0) >= 10000 || /^PPL(C|A)/.test(String(g.feature_code || '')) });
   }
   return out;
 }
@@ -55,7 +54,9 @@ export async function searchCities(q: string, country: string, signal?: AbortSig
   let out: CityHit[];
   try { out = await photon(query, country, signal); }
   catch (e) { if (signal?.aborted) throw e; out = await openMeteo(query, country, signal); }
-  return out.sort((a, b) => rank(query)(a) - rank(query)(b)).slice(0, 6);
+  // Keep the source's own relevance order (it already favors well-known places), cities and towns first.
+  // Sorting exact spellings first would put a hamlet called "Sevilla" above Seville, or "München" (a village) above Munich.
+  return out.map((h, i) => [h, i] as const).sort((a, b) => (a[0].big ? 0 : 1) - (b[0].big ? 0 : 1) || a[1] - b[1]).map((x) => x[0]).slice(0, 6);
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -63,7 +64,15 @@ async function withTimeout<T>(fn: (s: AbortSignal) => Promise<T>, ms: number): P
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms);
   try { return await fn(ctl.signal); } finally { clearTimeout(t); }
 }
-const best = (city: string, hits: CityHit[]) => hits.find((h) => norm(h.name) === norm(city)) || hits.sort((a, b) => rank(city)(a) - rank(city)(b))[0];
+/**
+ * A city or town among the source's top results wins over a same-named hamlet
+ * (Sevilla → Seville, not the hamlet in Huesca; München → Munich, not the village near Passau).
+ * Otherwise the exact spelling, otherwise the first hit.
+ */
+const best = (city: string, hits: CityHit[]) =>
+  hits.slice(0, 5).find((h) => h.big && norm(h.name) === norm(city))
+  || hits.slice(0, 5).find((h) => h.big)
+  || hits.find((h) => norm(h.name) === norm(city)) || hits[0];
 
 /**
  * Finds the typed city when the visitor didn't pick a suggestion.

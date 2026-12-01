@@ -4,6 +4,7 @@
 -- which validate input, rate-limit, moderate and only ever return public fields.
 
 create extension if not exists pgcrypto with schema extensions;
+create extension if not exists pg_trgm with schema extensions;   -- similar-message check
 
 create table if not exists public.lights (
   id          text primary key check (id ~ '^[a-z0-9]{6,16}$'),
@@ -47,7 +48,7 @@ $$;
 
 -- Light a lightstick. Called only by the "light" Edge Function (never directly from browsers),
 -- which checks the bot test and passes salted hashes of the visitor's connection and device.
--- Returns: 'published' | 'pending' (waits for a moderator) | 'already_lit' | 'rate_limited' | 'duplicate'.
+-- Returns: 'published' | 'pending' (waits for a moderator) | 'already_lit' | 'rate_limited' | 'duplicate' | 'similar'.
 alter table public.lights add column if not exists device_hash text;
 create index if not exists lights_device_idx on public.lights (device_hash);
 create index if not exists lights_msg_idx on public.lights (lower(msg), created_at);
@@ -82,6 +83,26 @@ begin
   -- … and the same message can't be posted again within 30 days
   if exists (select 1 from lights where lower(msg) = lower(v_msg) and created_at > now() - interval '30 days') then
     return 'duplicate';
+  end if;
+  -- … nor a near-copy from the same city this week (someone re-lighting to "edit" their message from
+  -- another phone or browser). Two signals: a long message that is mostly the same text, or a related
+  -- name (Dinu / Dinushi) with a fairly similar message. Short common messages ("Please come to
+  -- Portugal") only count when the names are related, so different fans can still say the same thing.
+  if exists (
+    select 1 from lights l
+    where l.country = p_country and lower(l.city) = lower(v_city)
+      and l.created_at > now() - interval '7 days'
+      and (
+        (char_length(l.msg) >= 60 and char_length(v_msg) >= 60 and similarity(lower(l.msg), lower(v_msg)) >= 0.55)
+        or (
+          char_length(split_part(lower(l.name), ' ', 1)) >= 3 and char_length(split_part(lower(v_name), ' ', 1)) >= 3
+          and (starts_with(split_part(lower(l.name), ' ', 1), left(split_part(lower(v_name), ' ', 1), 4))
+            or starts_with(split_part(lower(v_name), ' ', 1), left(split_part(lower(l.name), ' ', 1), 4)))
+          and similarity(lower(l.msg), lower(v_msg)) >= 0.35
+        )
+      )
+  ) then
+    return 'similar';
   end if;
 
   v_txt := lower(v_msg || ' ' || v_name || ' ' || v_city);

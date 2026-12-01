@@ -34,7 +34,7 @@ export const store = {
     return !sb;
   },
   // light a stick through the "light" Edge Function, which enforces one lightstick per person.
-  // Returns 'published' | 'pending' | 'already_lit' | 'rate_limited' | 'duplicate' | 'bot_check'.
+  // Returns 'published' | 'pending' | 'already_lit' | 'rate_limited' | 'duplicate' | 'similar' | 'bot_check'.
   async light(doc: NewLight, token: string, device: string, turnstile = ''): Promise<string> {
     if (sb) {
       const r = await fetch(CONFIG.SUPABASE_URL.replace(/\/$/, '') + '/functions/v1/light', {

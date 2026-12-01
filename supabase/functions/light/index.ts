@@ -4,7 +4,7 @@
 // "one lightstick per person" rules can't be skipped:
 //   • optional Cloudflare Turnstile bot check (when TURNSTILE_SECRET is set)
 //   • one lightstick per device (an anonymous random id the browser keeps)
-//   • at most 3 a day per connection, and no duplicate messages (checked in the database)
+//   • at most 3 a day per connection, and no duplicate or near-copy messages (checked in the database)
 // IP addresses and device ids are only stored as salted hashes.
 //
 // Secrets (shared with the contact function — nothing new to add):

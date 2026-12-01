@@ -106,6 +106,7 @@ function LightForm() {
       already_lit: 'This device has already lit a lightstick. Each fan lights one — find yours with “Find my lightstick”.',
       rate_limited: 'Several lightsticks were already lit from your connection today. Please try again tomorrow.',
       duplicate: 'This exact message is already shining on the map. Make yours a little more personal!',
+      similar: `A very similar lightstick is already shining in ${city}. If it’s yours, find it with “Find my lightstick”. If not, make your message a little more personal!`,
       bot_check: 'We couldn’t confirm you’re not a robot. Please try again.',
     };
     if (problems[status]) { track('lightstick-blocked', { reason: status }); setBusy(false); bot.current?.reset(); setErr({ all: problems[status] }); return; }
