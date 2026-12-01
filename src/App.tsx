@@ -7,10 +7,12 @@ import { LightingMenu } from './components/LightingMenu';
 import { Sheet } from './components/Sheet';
 import { Toast } from './components/Toast';
 import { MapApi, WorldMap } from './components/WorldMap';
-import { fmt, LS } from './lib/util';
+import { MilestoneWave } from './components/MilestoneWave';
+import { achieved, dueCelebration, Due, markSeen, milestoneFor, milestoneFromUrl, refreshMilestones, seen } from './lib/milestones';
+import { fmt, LS, reducedMotion } from './lib/util';
 import { Mode, resolveMode } from './lib/palette';
 import { lightIdFromUrl, syncRoute } from './lib/route';
-import { DET, LightPoint, store } from './lib/store';
+import { DET, LightPoint, mine, store } from './lib/store';
 import { toast } from './lib/toast';
 import { startAnalytics, track } from './lib/analytics';
 import { PanelView, panelMeta } from './panels';
@@ -38,6 +40,12 @@ export default function App({ initialPath = '/' }: { initialPath?: string }) {
   const map = useRef<MapApi | null>(null);
   const routed = useRef('');
   const synced = useRef(startAbout);
+
+  // ---- milestone celebrations ----
+  const [wave, setWave] = useState(0);
+  const celebrating = useRef<Due>(null);           // the celebration currently playing
+  const explicit = useRef<Due>(null);              // asked for directly: a /milestone/<n> link or the contributor's own moment
+  const busy = useRef({ open: startAbout, cer: false, loaded: false });
 
   const lights = useMemo(() => [...points.values()].filter((l) => !hidden.has(l.id) && Number.isFinite(l.lon) && Number.isFinite(l.lat)), [points, hidden]);
   const countries = useMemo(() => new Set(lights.map((l) => l.country)).size, [lights]);
@@ -67,7 +75,43 @@ export default function App({ initialPath = '/' }: { initialPath?: string }) {
   const refresh = useCallback(async (first = false) => {
     try { const pts = await store.points(); setPoints(new Map(pts.map((p) => [p.id, p]))); setLoaded(true); }
     catch { if (first) toast('Live lights are unavailable right now.'); }
+    try { await refreshMilestones(); } catch { /* celebrations are optional */ }
+    if (first) {   // a shared /milestone/<n> link opens that milestone, even after its 48 hours
+      const t = milestoneFromUrl();
+      if (t) { if (achieved().some((m) => m.threshold === t)) explicit.current = { threshold: t }; else try { history.replaceState(null, '', '/' + location.search); } catch { /* ignore */ } }
+    }
+    maybeCelebrate();
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  /**
+   * Starts a celebration only when nothing else is going on: no open panel (the form, a fan's message,
+   * contact, share…), no lighting ceremony, and the map is ready. Otherwise it waits and is tried again
+   * as soon as the visitor closes what they were doing.
+   */
+  const maybeCelebrate = useCallback(() => {
+    const b = busy.current;
+    if (celebrating.current || b.open || b.cer || !b.loaded) return;
+    const due = explicit.current || dueCelebration(); if (!due) return;
+    if (!map.current?.isReady()) { setTimeout(maybeCelebrate, 700); return; }
+    celebrating.current = due;
+    setWave((w) => w + 1);
   }, []);
+  const onWaveDone = useCallback(() => {
+    const due = celebrating.current; celebrating.current = null;
+    if (!due) return;
+    if (busy.current.open || busy.current.cer) return;   // something opened meanwhile: celebrate again later
+    explicit.current = null;
+    if (due.mine) {
+      markSeen(due.threshold, true);
+      track('milestone-shown', { threshold: due.threshold, who: 'contributor' });
+      show({ kind: 'milestone-mine', t: due.threshold, id: due.mine });
+    } else {
+      markSeen(due.threshold);
+      track('milestone-shown', { threshold: due.threshold, who: 'everyone' });
+      show({ kind: 'milestone', t: due.threshold });
+    }
+  }, [show]);
+  useEffect(() => { busy.current = { open, cer: !!cer, loaded }; if (!open && !cer && loaded) maybeCelebrate(); }, [open, cer, loaded, maybeCelebrate]);
 
   // start-up: preferences, data, country shapes
   useEffect(() => {
@@ -114,7 +158,23 @@ export default function App({ initialPath = '/' }: { initialPath?: string }) {
     forget(id: string) { setPoints((p) => { const n = new Map(p); n.delete(id); return n; }); DET.delete(id); },
   };
 
-  const onCeremonyDone = (doc: CeremonyDoc) => {
+  const onCeremonyDone = async (doc: CeremonyDoc) => {
+    if (doc.status === 'published') {
+      // Did this lightstick just reach a milestone? Then their special card replaces the usual one.
+      let hit: { threshold: number; id: string } | undefined;
+      try {
+        const own = mine.all().filter((m) => m.id === doc.id);
+        const r = await Promise.race([store.myMilestones(own), new Promise<{ threshold: number; id: string }[]>((ok) => setTimeout(() => ok([]), 2500))]);
+        hit = r.find((m) => m.id === doc.id && !seen.contributor(m.threshold));
+      } catch { /* fall back to the usual card */ }
+      if (hit) {
+        try { await refreshMilestones(); } catch { /* ignore */ }
+        setHidden((h) => { const n = new Set(h); n.delete(doc.id); return n; });
+        explicit.current = { threshold: hit.threshold, mine: doc.id };
+        setCer(null);
+        return;
+      }
+    }
     setCer(null);
     if (doc.status === 'published') {
       setHidden((h) => { const n = new Set(h); n.delete(doc.id); return n; });
@@ -130,12 +190,16 @@ export default function App({ initialPath = '/' }: { initialPath?: string }) {
     <AppCtx.Provider value={ctx}>
       <WorldMap
         ref={map} lights={lights} mode={resolveMode(mode)} selected={selected} sheetOpen={open}
+        special={!!selected && !!milestoneFor(selected.id)}
         onTapLight={(id) => { const L = points.get(id); if (L) openLight(L); }}
         onTapGroup={(ids, n, ll, zoom) => { setSelected(null); show({ kind: 'group', ids, n }); map.current?.flyTo(ll[0], ll[1], zoom, true); }}
         onTapEmpty={() => { if (selected && open) close(); }}
         onNote={setNote}
         onMove={() => { /* lighting popover closes itself on outside pointer */ }}
       />
+
+      <MilestoneWave run={wave} lights={lights} reduced={reducedMotion()}
+        project={(lon, lat) => map.current?.project(lon, lat) || null} onDone={onWaveDone} />
 
       <main className="ui" id="main">
         <header className="top">

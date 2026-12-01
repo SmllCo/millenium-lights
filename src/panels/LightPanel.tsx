@@ -6,6 +6,7 @@ import { cname } from '../lib/countries';
 import { details, isDetail, LightDetail, LightPoint, mine as mineStore, store } from '../lib/store';
 import { toast } from '../lib/toast';
 import { dateStr } from '../lib/util';
+import { milestoneFor, ordinal } from '../lib/milestones';
 
 export function LightPanel({ light, mine }: { light: LightPoint; mine?: boolean }) {
   const { close, open, discover, map } = useApp();
@@ -45,6 +46,11 @@ export function LightPanel({ light, mine }: { light: LightPoint; mine?: boolean 
             <p className="msg">{d.msg}</p>
           </div>
         </div>
+        {isMine && milestoneFor(d.id) ? (
+          <button className="ms-badge" onClick={() => open({ kind: 'milestone-mine', t: milestoneFor(d.id)!.threshold, id: d.id })}>
+            ✦ You lit our {ordinal(milestoneFor(d.id)!.threshold)} light — see your milestone card
+          </button>
+        ) : null}
         <div className="acts">
           <button className="ghost" onClick={() => open({ kind: 'share', light: d })}>Share</button>
           <button className="ghost" onClick={() => discover(d.id)}>Discover another light</button>

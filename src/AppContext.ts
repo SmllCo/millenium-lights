@@ -16,7 +16,10 @@ export type Panel =
   | { kind: 'published'; light: LightPoint }
   | { kind: 'pending'; id: string }
   | { kind: 'unavailable'; id: string }
-  | { kind: 'awaiting'; id: string };
+  | { kind: 'awaiting'; id: string }
+  | { kind: 'milestone'; t: number }
+  | { kind: 'milestone-mine'; t: number; id: string }
+  | { kind: 'mshare'; t: number; light: LightDetail | null };
 
 export type NewDoc = { id: string; color: string; lon: number; lat: number; country: string; at: number; status: string };
 

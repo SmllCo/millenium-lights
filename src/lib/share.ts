@@ -1,7 +1,9 @@
 // The downloadable share image (Standard 1080×1080, Story 1080×1920), drawn on a canvas.
 import { BLUE, CONFIG, WHITE } from '../config';
 import { cname } from './countries';
-import type { LightDetail } from './store';
+import type { LightDetail, LightPoint } from './store';
+import { geoNaturalEarth1, geoPath } from 'd3-geo';
+import { FEAT, loadWorld } from './world';
 
 export const lightLink = (id: string) => CONFIG.SITE + 'light/' + id;
 
@@ -56,4 +58,108 @@ export async function makeImage(L: LightDetail | null, story: boolean) {
   g.fillStyle = '#F0F3FA'; g.font = `400 ${story ? 46 : 38}px Manrope, sans-serif`; g.fillText('Larger than life. Brighter together.', Wc / 2, Hc - (story ? 230 : 110));
   g.fillStyle = '#62BCFF'; g.font = '500 30px Manrope, sans-serif'; g.fillText('BSBarmy.com', Wc / 2, Hc - (story ? 160 : 58));
   return c;
+}
+
+// ---------- Milestone cards ----------
+// General card: the outlined world with the real published lights glowing on it, "1,000 lights. Look how bright
+// we’re shining!", "Thank you, BSB Army." Personal card: the contributor's lightstick in their color with a
+// blue-and-white halo, "I lit the 1,000th light!", their public name, place and message.
+
+function glowSprite(color: string) {
+  const s = document.createElement('canvas'); s.width = s.height = 64; const g = s.getContext('2d')!;
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, '#ffffff'); gr.addColorStop(.12, color); gr.addColorStop(.4, color + '66'); gr.addColorStop(1, color + '00');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return s;
+}
+async function drawWorld(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, lights: LightPoint[]) {
+  try { await Promise.race([loadWorld(), new Promise((r) => setTimeout(r, 3000))]); } catch { /* outline is optional */ }
+  const proj = geoNaturalEarth1().fitExtent([[x, y], [x + w, y + h]], { type: 'Sphere' } as any);
+  const path = geoPath(proj, g);
+  g.save();
+  // the globe's soft edge and graticule-free outline, like the site's map
+  g.beginPath(); path({ type: 'Sphere' } as any); g.fillStyle = 'rgba(22,35,61,.55)'; g.fill();
+  g.strokeStyle = 'rgba(146,169,207,.28)'; g.lineWidth = 2; g.stroke();
+  if (FEAT.size) {
+    g.beginPath(); for (const f of FEAT.values()) path(f.geo);
+    g.fillStyle = 'rgba(64,86,117,.32)'; g.fill(); g.strokeStyle = 'rgba(146,169,207,.38)'; g.lineWidth = 1.2; g.stroke();
+  }
+  g.globalCompositeOperation = 'lighter';
+  const spr = { blue: glowSprite(BLUE), white: glowSprite('#e9f3ff') };
+  const pts = lights.length > 6000 ? lights.filter((_, i) => i % Math.ceil(lights.length / 6000) === 0) : lights;
+  const r = pts.length > 2000 ? 14 : pts.length > 400 ? 20 : 26;
+  for (const L of pts) {
+    const p = proj([L.lon, L.lat]); if (!p) continue;
+    g.drawImage(L.color === 'white' ? spr.white : spr.blue, p[0] - r, p[1] - r, r * 2, r * 2);
+  }
+  g.restore();
+}
+function cardBase(story: boolean) {
+  const Wc = 1080, Hc = story ? 1920 : 1080, c = document.createElement('canvas'); c.width = Wc; c.height = Hc; const g = c.getContext('2d')!;
+  const gr = g.createRadialGradient(Wc / 2, Hc * .45, 0, Wc / 2, Hc * .45, Hc * .8); gr.addColorStop(0, '#16233d'); gr.addColorStop(1, '#0B0E1C');
+  g.fillStyle = gr; g.fillRect(0, 0, Wc, Hc);
+  // subtle illuminated particles
+  const r = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+  for (let i = 0; i < 70; i++) { g.fillStyle = `rgba(${r() > .5 ? '98,188,255' : '233,243,255'},${.08 + r() * .25})`; g.beginPath(); g.arc(r() * Wc, r() * Hc, 1 + r() * 2.2, 0, 7); g.fill(); }
+  g.textAlign = 'center';
+  return { c, g, Wc, Hc };
+}
+function brand(g: CanvasRenderingContext2D, Wc: number, top: number) {
+  g.fillStyle = '#92A9CF'; g.font = '400 26px Manrope, sans-serif'; g.fillText('B A C K S T R E E T   B O Y S', Wc / 2, top);
+  g.fillStyle = '#F0F3FA'; g.font = '300 74px Manrope, sans-serif'; g.fillText('MILLENNIUM LIGHTS', Wc / 2, top + 92);
+}
+function footer(g: CanvasRenderingContext2D, Wc: number, Hc: number, story: boolean) {
+  g.fillStyle = '#F0F3FA'; g.font = `400 ${story ? 46 : 38}px Manrope, sans-serif`; g.fillText('Larger than life. Brighter together.', Wc / 2, Hc - (story ? 300 : 110));
+  g.fillStyle = '#62BCFF'; g.font = '500 30px Manrope, sans-serif'; g.fillText('BSBarmy.com', Wc / 2, Hc - (story ? 235 : 58));
+}
+async function fontsReady() { try { await document.fonts.load('300 40px Manrope'); await document.fonts.load('400 40px Manrope'); await document.fonts.load('500 40px Manrope'); } catch { /* fallback font */ } }
+
+/** Community card for a milestone (Stories keep everything inside Instagram's safe area: 250 px top and bottom). */
+export async function makeMilestoneImage(t: number, story: boolean, lights: LightPoint[]) {
+  await fontsReady();
+  const { c, g, Wc, Hc } = cardBase(story);
+  const top = story ? 330 : 105;
+  brand(g, Wc, top);
+  const mapY = story ? 560 : 245, mapH = story ? 520 : 430;
+  await drawWorld(g, 50, mapY, Wc - 100, mapH, lights);
+  let y = mapY + mapH + (story ? 130 : 78);
+  g.fillStyle = '#F0F3FA'; g.font = `400 ${story ? 84 : 66}px Manrope, sans-serif`; g.fillText(`${t.toLocaleString('en-US')} lights.`, Wc / 2, y);
+  y += story ? 78 : 58;
+  g.fillStyle = '#D5E3F8'; g.font = `300 ${story ? 50 : 40}px Manrope, sans-serif`; g.fillText('Look how bright we’re shining!', Wc / 2, y);
+  y += story ? 92 : 62;
+  g.fillStyle = '#92A9CF'; g.font = `400 ${story ? 36 : 28}px Manrope, sans-serif`; g.fillText('Thank you, BSB Army.', Wc / 2, y);
+  footer(g, Wc, Hc, story);
+  return c;
+}
+
+/** Personal card for the fan whose lightstick reached the milestone. Only public, approved fields are used. */
+export async function makeMilestoneContributorImage(t: number, story: boolean, L: LightDetail) {
+  await fontsReady();
+  const { c, g, Wc, Hc } = cardBase(story);
+  const top = story ? 330 : 105;
+  const sh = story ? 540 : 320, sy = story ? 600 : 262, cy = sy + sh * .33;
+  // blue-and-white milestone halo around the fan's own lightstick (drawn first, so the titles stay crisp)
+  for (const [cc, rr] of [[BLUE, .9], [WHITE, .55]] as [string, number][]) {
+    const halo = g.createRadialGradient(Wc / 2, cy, 0, Wc / 2, cy, sh * rr);
+    halo.addColorStop(0, cc + '55'); halo.addColorStop(1, cc + '00'); g.fillStyle = halo; g.fillRect(0, 0, Wc, Hc);
+  }
+  g.lineWidth = 2;
+  g.strokeStyle = 'rgba(233,243,255,.32)'; g.beginPath(); g.arc(Wc / 2, cy, sh * .4, 0, 7); g.stroke();
+  g.strokeStyle = 'rgba(98,188,255,.26)'; g.beginPath(); g.arc(Wc / 2, cy, sh * .5, 0, 7); g.stroke();
+  brand(g, Wc, top);
+  const img = await svgImg(stickSvg(L.color)); if (img) { const w = sh * 80 / 262; g.drawImage(img, Wc / 2 - w / 2, sy, w, sh); }
+  let y = sy + sh + (story ? 120 : 70);
+  g.fillStyle = '#F0F3FA'; g.font = `400 ${story ? 70 : 54}px Manrope, sans-serif`; g.fillText(`I lit the ${ordinalText(t)} light!`, Wc / 2, y);
+  y += story ? 90 : 62;
+  if (L.msg) {
+    g.fillStyle = '#D5E3F8'; g.font = `300 ${story ? 40 : 30}px Manrope, sans-serif`;
+    for (const l of wrap(g, '“' + L.msg + '”', Wc - 200, story ? 4 : 2)) { g.fillText(l, Wc / 2, y); y += story ? 56 : 42; }
+  }
+  g.fillStyle = '#92A9CF'; g.font = `400 ${story ? 32 : 26}px Manrope, sans-serif`;
+  g.fillText([L.name || 'A BSB Army fan', [L.city, cname(L.country)].filter(Boolean).join(', ')].join(' · '), Wc / 2, y + 8);
+  footer(g, Wc, Hc, story);
+  return c;
+}
+function ordinalText(n: number) {
+  const r100 = n % 100, r10 = n % 10;
+  return n.toLocaleString('en-US') + (r100 >= 11 && r100 <= 13 ? 'th' : r10 === 1 ? 'st' : r10 === 2 ? 'nd' : r10 === 3 ? 'rd' : 'th');
 }

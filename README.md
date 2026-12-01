@@ -83,6 +83,18 @@ Optional bot check: put a Cloudflare Turnstile site key in `VITE_TURNSTILE_SITE_
    - `VITE_UMAMI_WEBSITE_ID`, optional (visit stats, see below)
 3. **Settings → Domains:** add `bsbarmy.com` and `www.bsbarmy.com`, and redirect www to `bsbarmy.com`. DNS, Search Console and Bing steps are in `SEO-GUIDE.md`.
 
+## Milestone celebrations
+At 1,000 · 5,000 · 10,000 · 25,000 · 50,000 · 100,000 · 250,000 · 500,000 · 1,000,000 published lightsticks the site celebrates with the whole BSB Army.
+
+- **Recorded by the database**, in the same transaction that publishes the lightstick (a trigger on `lights`), so it works for every way of publishing: the light function, approving in the Table Editor, or SQL. Only `published` lightsticks count. Each threshold is recorded once (`unique`), even if the count later drops and rises again.
+- **Thresholds** live in the `milestone_thresholds` table. To add one: `insert into public.milestone_thresholds values (2000000);`
+- **48 hours**: each milestone is celebrated automatically for 48 hours from the moment the database recorded it (server clock). Each browser sees it once (`millennium-lights:milestone:<n>:seen` in local storage).
+- **The fan whose lightstick reached it** gets their own card ("You lit our 1,000th light!") the first time they're on the site, found through the private key saved on their device. Nobody else can see who it was.
+- **Share links**: `https://bsbarmy.com/milestone/1000` always opens that milestone (also after the 48 hours), with its own link preview. These pages are not indexed.
+- Installing `supabase.sql` after a threshold has already been passed records it with the lightstick that really reached it and its real publication time.
+
+**Preview without touching real data:** run the site locally without Supabase variables (preview mode). Lower the thresholds in the browser console with `localStorage.ml_local_thresholds='[3,5]'`, light a few test lightsticks, reload.
+
 ## Visit stats (Umami)
 Privacy-friendly analytics with Umami Cloud: no cookies, no cookie banner, and no names, messages, cities or lightstick IDs are ever sent.
 

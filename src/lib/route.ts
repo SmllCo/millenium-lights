@@ -9,6 +9,7 @@ export function syncRoute(open: boolean, panel: Panel | null) {
     if (panel.kind === 'about') { path = '/about'; title = ABOUT_TITLE; push = !!panel.push; }
     else if (panel.kind === 'light') { path = '/light/' + panel.light.id; title = 'A lightstick from ' + cname(panel.light.country) + ' | Millennium Lights'; }
     else if (panel.kind === 'unavailable' || panel.kind === 'awaiting') path = '/light/' + panel.id;
+    else if (panel.kind === 'milestone' || panel.kind === 'mshare') { path = '/milestone/' + panel.t; title = `Millennium Lights | ${panel.t.toLocaleString('en-US')} Lights and Counting`; }
   }
   document.title = title;
   if (location.pathname + location.hash === path) return;

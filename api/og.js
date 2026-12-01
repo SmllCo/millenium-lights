@@ -71,9 +71,54 @@ function stick(color) {
   ]);
 }
 
+async function milestoneAchieved(t) {
+  const base = process.env.SUPABASE_URL, key = process.env.SUPABASE_ANON_KEY;
+  if (!base || !key) return false;
+  const r = await fetch(`${base.replace(/\/$/, '')}/rest/v1/rpc/milestones_public`, {
+    method: 'POST', headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: '{}',
+  });
+  if (!r.ok) return false;
+  const d = await r.json();
+  return (d && Array.isArray(d.list) ? d.list : []).some((m) => +m.threshold === t);
+}
+
+// Milestone preview card (1200 × 630): the same identity as the shareable milestone cards — branding,
+// a field of blue and white lights, "1,000 lights. Look how bright we’re shining!", "Thank you, BSB Army."
+function milestoneTree(t) {
+  let s = t % 9973 || 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const dots = [];
+  for (let i = 0; i < 70; i++) {
+    const white = rnd() < .33, r = 3 + rnd() * 4;
+    const x = 40 + rnd() * 1120, y = 250 + Math.pow(rnd(), .8) * 110 * (rnd() < .5 ? -1 : 1);
+    dots.push(h({ position: 'absolute', left: x, top: y, width: r * 2, height: r * 2, borderRadius: r, backgroundColor: '#ffffff',
+      boxShadow: `0 0 ${10 + r * 3}px ${3 + r}px ${white ? 'rgba(233,243,255,.8)' : 'rgba(98,188,255,.85)'}` }, []));
+  }
+  return h({ width: 1200, height: 630, position: 'relative', backgroundColor: '#0B0E1C', fontFamily: 'Manrope', color: '#F0F3FA',
+      backgroundImage: 'radial-gradient(circle at 50% 46%, #1b2d52 0%, #111b30 42%, #0B0E1C 80%)', flexDirection: 'column', alignItems: 'center' }, [
+    h({ position: 'absolute', left: 90, top: 150, width: 1020, height: 260, borderRadius: 520, border: '2px solid rgba(146,169,207,.22)' }, []),
+    ...dots,
+    h({ fontSize: 18, letterSpacing: 7, color: '#92A9CF', marginTop: 46 }, 'BACKSTREET BOYS'),
+    h({ fontSize: 44, fontWeight: 300, letterSpacing: 4, marginTop: 6 }, 'MILLENNIUM LIGHTS'),
+    h({ flexDirection: 'column', alignItems: 'center', marginTop: 'auto', marginBottom: 34 }, [
+      h({ fontSize: 64, fontWeight: 400 }, `${t.toLocaleString('en-US')} lights.`),
+      h({ fontSize: 34, fontWeight: 300, color: '#D5E3F8', marginTop: 2 }, 'Look how bright we’re shining!'),
+      h({ fontSize: 22, color: '#92A9CF', marginTop: 14 }, 'Thank you, BSB Army.  ·  Larger than life. Brighter together.  ·  BSBarmy.com'),
+    ]),
+  ]);
+}
+
 export default async function handler(req) {
   const fallback = () => Response.redirect(`${SITE}/og-image.jpg`, 302);
   try {
+    const m = new URL(req.url).searchParams.get('m');
+    if (m != null) {
+      const t = /^\d{1,9}$/.test(m) ? +m : 0;
+      if (!t || !(await milestoneAchieved(t))) return fallback();
+      return new ImageResponse(milestoneTree(t), {
+        width: 1200, height: 630, fonts: await fonts(),
+        headers: { 'Cache-Control': 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800' },
+      });
+    }
     const id = (new URL(req.url).searchParams.get('id') || '').toLowerCase();
     if (!/^[a-z0-9]{6,16}$/.test(id)) return fallback();
     const d = await fetchLight(id);

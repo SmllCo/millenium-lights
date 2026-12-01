@@ -36,6 +36,14 @@
     {
       "source": "/og/light/:id",
       "destination": "/api/og?id=:id"
+    },
+    {
+      "source": "/milestone/:t",
+      "destination": "/api/milestone?t=:t"
+    },
+    {
+      "source": "/og/milestone/:t",
+      "destination": "/api/og?m=:t"
     }
   ],
   "headers": [
@@ -109,6 +117,10 @@
   ],
   "functions": {
     "api/light.js": {
+      "includeFiles": "dist/index.html",
+      "maxDuration": 10
+    },
+    "api/milestone.js": {
       "includeFiles": "dist/index.html",
       "maxDuration": 10
     }

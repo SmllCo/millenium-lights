@@ -7,6 +7,7 @@ export type LightPoint = { id: string; color: Color; lon: number; lat: number; c
 export type LightDetail = LightPoint & { name: string; city: string; since: number | null; msg: string; status: string };
 export type StatusOnly = { id: string; status: string };
 export type NewLight = Omit<LightDetail, 'status'>;
+export type MilestoneRec = { threshold: number; at: number; until: number };
 
 let sb: any = null;
 export const DET = new Map<string, LightDetail>();   // details cache
@@ -17,6 +18,13 @@ const pick = (d: any): LightDetail => ({
   status: d.status || 'published', at: typeof d.at === 'number' ? d.at : Date.parse(d.at) || 0, lon: +d.lon, lat: +d.lat,
 });
 const localAll = (): any[] => LS.get('ml_local', []);
+// Preview mode only (no Supabase): milestones from this device's own test lights, in publication order.
+// Thresholds can be lowered for testing with localStorage 'ml_local_thresholds' (e.g. [3,5]).
+function localMilestones(): (MilestoneRec & { id?: string })[] {
+  const pub = localAll().filter((d) => d.status === 'published').sort((a, b) => a.at - b.at);
+  const ts: number[] = LS.get('ml_local_thresholds', [1000, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000]);
+  return ts.filter((t) => pub.length >= t).map((t) => { const d = pub[t - 1]; return { threshold: t, at: d.at, until: d.at + 48 * 3600e3, id: d.id }; });
+}
 
 export function needsReview(t: string) {
   const s = t.toLowerCase();
@@ -78,6 +86,26 @@ export const store = {
     if (sb) { const { data, error } = await sb.rpc('remove_light', { p_id: id, p_token: token }); if (error) throw error; return !!data; }
     const a = localAll(), d = a.find((x) => x.id === id); if (!d || d.th !== (await sha(token))) return false;
     LS.set('ml_local', a.filter((x) => x.id !== id)); return true;
+  },
+  // Achieved milestones (public) and the server's clock. Preview mode works them out on this device.
+  async milestones(): Promise<{ now: number; list: MilestoneRec[] }> {
+    if (sb) {
+      const { data, error } = await sb.rpc('milestones_public'); if (error) throw error;
+      return { now: +data.now || Date.now(), list: (data.list || []).map((m: any) => ({ threshold: +m.threshold, at: +m.at, until: +m.until })) };
+    }
+    return { now: Date.now(), list: localMilestones().map(({ threshold, at, until }) => ({ threshold, at, until })) };
+  },
+  // Milestones reached by this device's own lightsticks (needs their private keys; never public).
+  async myMilestones(own: { id: string; token?: string }[]): Promise<{ threshold: number; id: string }[]> {
+    const withKey = own.filter((m) => m.token).slice(-20);
+    if (!withKey.length) return [];
+    if (sb) {
+      const { data, error } = await sb.rpc('my_milestones', { p_ids: withKey.map((m) => m.id), p_tokens: withKey.map((m) => m.token) });
+      if (error) throw error;
+      return (data || []).map((m: any) => ({ threshold: +m.threshold, id: String(m.id) }));
+    }
+    const ids = new Set(withKey.map((m) => m.id));
+    return localMilestones().filter((m) => m.id && ids.has(m.id)).map((m) => ({ threshold: m.threshold, id: m.id! }));
   },
   async report(id: string) {
     if (sb) { const { error } = await sb.rpc('report_light', { p_id: id }); if (error) throw error; return; }

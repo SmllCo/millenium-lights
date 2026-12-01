@@ -201,3 +201,26 @@ h1{text-transform:uppercase}
 /* Keep the footer text clear of the Mapbox logo and attribution on phones (must come after .ui) */
 @media (max-width:759px){.ui{padding-bottom:calc(var(--safeB) + 36px)}}
 .zoom button{background:rgba(11,14,28,.78);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+/* ---------- Milestone celebrations ---------- */
+.mwave{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;display:none}
+.ms{position:relative;overflow:hidden;display:flex;flex-direction:column;min-height:0}
+.ms::before{content:"";position:absolute;left:50%;top:-60px;width:340px;height:220px;transform:translateX(-50%);background:radial-gradient(closest-side,rgba(98,188,255,.22),rgba(233,243,255,.06) 55%,transparent);pointer-events:none}
+.ms .sh-h,.ms .sh-b{position:relative}
+.ms-h{padding-top:22px}
+.ms-h h2{font-weight:300;font-size:clamp(26px,6.4vw,31px);line-height:1.18;letter-spacing:.005em;color:#F0F3FA;text-shadow:0 0 28px rgba(98,188,255,.35)}
+.ms-h .x{opacity:.65}
+.ms-tag{margin:6px 0 20px;color:#bcd2f0;font-size:15px;letter-spacing:.02em}
+.ms-body{margin:0 0 8px;color:#c9d5ea}
+.ms-share{display:block;margin:14px auto 0;font-size:15px}
+.ms-p{position:absolute;inset:0;pointer-events:none}
+.ms-p i{position:absolute;width:3px;height:3px;border-radius:50%;background:#e9f3ff;box-shadow:0 0 8px 2px rgba(98,188,255,.55);opacity:0;
+  animation:msp 5.5s ease-in-out infinite;animation-delay:calc(var(--i) * -.41s)}
+.ms-p i:nth-child(3n){background:#62BCFF;width:2px;height:2px}
+@keyframes msp{0%,100%{opacity:0;transform:translateY(6px)}45%{opacity:.75}70%{opacity:.35;transform:translateY(-8px)}}
+.ms-social{display:flex;justify-content:center;gap:18px;margin:14px 0 0;font-size:14px}
+.ms-social a{color:#bcd2f0;text-decoration:none;border-bottom:1px solid rgba(188,210,240,.35)}
+.ms-badge{display:block;width:100%;margin:14px 0 0;padding:10px 14px;border-radius:14px;border:1px solid rgba(233,243,255,.28);background:linear-gradient(90deg,rgba(98,188,255,.14),rgba(233,243,255,.08));color:#e9f3ff;font-size:14px;text-align:left}
+.hl.special i{border-color:#e9f3ff;box-shadow:0 0 22px #62BCFF;width:76px;height:76px;left:-38px;top:-38px}
+.hl.special i:nth-child(2){border-color:#62BCFF;box-shadow:0 0 22px #e9f3ff}
+.hl.special b{box-shadow:0 0 16px 7px #62BCFF,0 0 34px 14px rgba(233,243,255,.55)}
+@media (prefers-reduced-motion:reduce){.ms-p i{animation:none;opacity:.35}}

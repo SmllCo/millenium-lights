@@ -14,12 +14,16 @@ export type MapApi = {
   zoom(): number;
   focusPoint(sheet: boolean): [number, number];
   ease(sheet: boolean): void;
+  /** Screen position of a point, or null when it is off screen or on the far side of the globe. */
+  project(lon: number, lat: number): [number, number] | null;
+  isReady(): boolean;
 };
 type Props = {
   lights: LightPoint[];
   mode: ModeName;
   selected: LightPoint | null;
   sheetOpen: boolean;
+  special?: boolean;   // temporary blue-and-white milestone halo on the selected light
   onTapLight(id: string): void;
   onTapGroup(ids: string[], n: number, ll: [number, number], zoom: number): void;
   onTapEmpty(): void;
@@ -200,13 +204,25 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
     zoom() { return map.current ? map.current.getZoom() : 0; },
     focusPoint(sheet) { const p = padFor(sheet); return [p.left + (innerWidth - p.left - p.right) / 2, p.top + (innerHeight - p.top - p.bottom) / 2]; },
     ease(sheet) { map.current?.easeTo({ padding: padFor(sheet), duration: reducedMotion() ? 0 : 500 }); },
+    isReady() { return !!map.current && ready.current && map.current.loaded(); },
+    project(lon, lat) {
+      const m = map.current; if (!m || !ready.current) return null;
+      if (m.getZoom() < 6) {   // globe: skip the far side
+        const c = m.getCenter(), r = Math.PI / 180;
+        const cosd = Math.sin(c.lat * r) * Math.sin(lat * r) + Math.cos(c.lat * r) * Math.cos(lat * r) * Math.cos((lon - c.lng) * r);
+        if (cosd < .12) return null;
+      }
+      const p = m.project([lon, lat]);
+      if (p.x < -40 || p.y < -40 || p.x > innerWidth + 40 || p.y > innerHeight + 40) return null;
+      return [p.x, p.y];
+    },
   }), []);
 
   return (
     <>
       <div id="map" ref={box} role="region" aria-label="Interactive world map of Backstreet Boys fan lightsticks" aria-describedby="mapDesc" />
       <p id="mapDesc" className="sr">Each glowing point on the map is a lightstick lit by a Backstreet Boys fan. Use Explore lights for a list of lightsticks, or Find my lightstick to locate your own.</p>
-      <div className="hl" ref={hl} aria-hidden="true"><i /><i /><b /></div>
+      <div className={'hl' + (props.special ? ' special' : '')} ref={hl} aria-hidden="true"><i /><i /><b /></div>
     </>
   );
 });

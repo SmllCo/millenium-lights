@@ -199,3 +199,119 @@ language sql stable security definer set search_path = public as $$
     order by created_at desc limit 20) x
 $$;
 grant execute on function public.recent_lights() to anon, authenticated;
+
+-- ---------- Milestones (1,000 · 5,000 · … · 1,000,000 published lightsticks) ----------
+-- Thresholds live in one table: to add a milestone later, insert a row (e.g. insert into
+-- public.milestone_thresholds values (2000000);). A milestone is recorded once, by the database,
+-- in the same transaction that publishes the lightstick which reaches it — every way of
+-- publishing (the light function, approving in the Table Editor, SQL) goes through one trigger.
+-- Only 'published' lightsticks count; pending, hidden and removed ones never do.
+
+alter table public.lights add column if not exists published_at timestamptz;   -- when it first joined the map
+update public.lights set published_at = created_at where status = 'published' and published_at is null;
+create index if not exists lights_pub_idx on public.lights (published_at, id) where status = 'published';
+
+create table if not exists public.milestone_thresholds (threshold int primary key check (threshold > 0));
+insert into public.milestone_thresholds (threshold)
+values (1000), (5000), (10000), (25000), (50000), (100000), (250000), (500000), (1000000)
+on conflict do nothing;
+
+create table if not exists public.milestones (
+  id               bigserial primary key,
+  threshold        int not null unique references public.milestone_thresholds (threshold),
+  achieved_at      timestamptz not null,           -- server time the threshold was reached (authoritative)
+  celebrate_until  timestamptz not null,           -- achieved_at + 48 hours
+  light_id         text references public.lights (id) on delete set null,   -- the lightstick that reached it
+  created_at       timestamptz not null default now()
+);
+alter table public.milestone_thresholds enable row level security;
+alter table public.milestones enable row level security;
+revoke all on public.milestone_thresholds, public.milestones from anon, authenticated;
+
+-- Records every threshold that the published count has reached and that has no record yet.
+-- p_trigger_id: the lightstick being published right now (null = catch-up when this file is installed).
+create or replace function public._record_milestones(p_trigger_id text) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  v_count int;
+  v_t int;
+  v_light text;
+  v_at timestamptz;
+begin
+  -- One milestone check at a time across all sessions. Lightsticks published in parallel wait here
+  -- for a moment, and each then counts what is committed (plus its own row), so a threshold is
+  -- crossed by exactly one of them.
+  perform pg_advisory_xact_lock(7240311000);
+  select count(*) into v_count from lights where status = 'published';
+  for v_t in
+    select t.threshold from milestone_thresholds t
+    where t.threshold <= v_count and not exists (select 1 from milestones m where m.threshold = t.threshold)
+    order by t.threshold
+  loop
+    if p_trigger_id is not null and v_count = v_t then
+      v_light := p_trigger_id;               -- the usual case: this lightstick is the one that reached it
+      v_at := clock_timestamp();
+    else
+      -- several thresholds at once (bulk approval) or the install-time catch-up:
+      -- the Nth lightstick in publication order (ties broken by id, so it is deterministic)
+      select id, published_at into v_light, v_at from lights
+      where status = 'published' order by published_at, id offset v_t - 1 limit 1;
+      if p_trigger_id is not null then v_at := clock_timestamp(); end if;
+    end if;
+    insert into milestones (threshold, achieved_at, celebrate_until, light_id)
+    values (v_t, v_at, v_at + interval '48 hours', v_light)
+    on conflict (threshold) do nothing;
+  end loop;
+end $$;
+revoke execute on function public._record_milestones(text) from public, anon, authenticated;
+
+-- Stamp the publication time the first time a lightstick becomes published.
+create or replace function public._lights_stamp_published() returns trigger
+language plpgsql as $$
+begin
+  if new.status = 'published' and new.published_at is null then new.published_at := clock_timestamp(); end if;
+  return new;
+end $$;
+drop trigger if exists lights_stamp_published on public.lights;
+create trigger lights_stamp_published before insert or update of status on public.lights
+  for each row execute function public._lights_stamp_published();
+
+create or replace function public._lights_check_milestones() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public._record_milestones(new.id);
+  return null;
+end $$;
+drop trigger if exists lights_check_milestones on public.lights;
+create trigger lights_check_milestones after insert or update of status on public.lights
+  for each row when (new.status = 'published') execute function public._lights_check_milestones();
+
+-- Catch-up: if the site already passed a threshold before this was installed, record it now with
+-- the lightstick that really reached it and its real publication time (the 48 hours start then).
+do $$ begin perform public._record_milestones(null); end $$;
+
+-- Public: achieved milestones only (no lightstick IDs) plus the server's clock, so every visitor's
+-- 48-hour window is measured on the same clock.
+create or replace function public.milestones_public() returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object(
+    'now', (extract(epoch from now()) * 1000)::bigint,
+    'list', coalesce((select json_agg(json_build_object(
+        'threshold', threshold,
+        'at', (extract(epoch from achieved_at) * 1000)::bigint,
+        'until', (extract(epoch from celebrate_until) * 1000)::bigint) order by threshold)
+      from milestones), '[]'::json))
+$$;
+
+-- Private: which milestones did my lightsticks reach? Needs each lightstick's private key
+-- (kept only on the fan's device), so nobody else can find out who lit a milestone light.
+create or replace function public.my_milestones(p_ids text[], p_tokens text[]) returns json
+language sql stable security definer set search_path = public, extensions as $$
+  select coalesce(json_agg(json_build_object('threshold', m.threshold, 'id', l.id) order by m.threshold), '[]'::json)
+  from unnest(p_ids[1:20], p_tokens[1:20]) as k(id, token)
+  join lights l on l.id = k.id and l.status = 'published'
+             and l.token_hash = encode(digest(coalesce(k.token, ''), 'sha256'), 'hex')
+  join milestones m on m.light_id = l.id
+$$;
+
+grant execute on function public.milestones_public(), public.my_milestones(text[], text[]) to anon, authenticated;
