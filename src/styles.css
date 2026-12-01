@@ -224,3 +224,5 @@ h1{text-transform:uppercase}
 .hl.special i:nth-child(2){border-color:#62BCFF;box-shadow:0 0 22px #e9f3ff}
 .hl.special b{box-shadow:0 0 16px 7px #62BCFF,0 0 34px 14px rgba(233,243,255,.55)}
 @media (prefers-reduced-motion:reduce){.ms-p i{animation:none;opacity:.35}}
+.tip{margin:10px 0 2px;padding:10px 12px;border-radius:12px;background:rgba(98,188,255,.08);border:1px solid rgba(98,188,255,.18);color:#c9d5ea;font-size:13.5px;line-height:1.45}
+.tip .link{font-size:13.5px;color:#e9f3ff;padding:0}

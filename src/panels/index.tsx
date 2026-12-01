@@ -7,13 +7,14 @@ import { ExplorePanel, GroupPanel } from './ExplorePanel';
 import { FindPanel } from './FindPanel';
 import { FormPanel } from './FormPanel';
 import { LightPanel } from './LightPanel';
+import { EditPanel } from './EditPanel';
 import { MilestoneMinePanel, MilestonePanel, MilestoneSharePanel } from './MilestonePanels';
 import { SharePanel } from './SharePanel';
 import { StatsPanel } from './StatsPanel';
 
 /** Panels that leave the map interactive beside them on desktop (soft) and the wide form. */
 export function panelMeta(p: Panel) {
-  return { wide: p.kind === 'form', soft: ['light', 'group', 'explore', 'area', 'published', 'milestone', 'milestone-mine'].includes(p.kind) };
+  return { wide: p.kind === 'form' || p.kind === 'edit', soft: ['light', 'group', 'explore', 'area', 'published', 'milestone', 'milestone-mine'].includes(p.kind) };
 }
 
 export function PanelView({ panel }: { panel: Panel }) {
@@ -32,6 +33,7 @@ export function PanelView({ panel }: { panel: Panel }) {
     case 'pending': return <PendingPanel id={panel.id} />;
     case 'unavailable': return <UnavailablePanel />;
     case 'awaiting': return <AwaitingPanel />;
+    case 'edit': return <EditPanel id={panel.id} />;
     case 'milestone': return <MilestonePanel t={panel.t} link={panel.link} />;
     case 'milestone-mine': return <MilestoneMinePanel t={panel.t} id={panel.id} />;
     case 'mshare': return <MilestoneSharePanel t={panel.t} light={panel.light} />;

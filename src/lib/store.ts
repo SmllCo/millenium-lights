@@ -107,6 +107,20 @@ export const store = {
     const ids = new Set(withKey.map((m) => m.id));
     return localMilestones().filter((m) => m.id && ids.has(m.id)).map((m) => ({ threshold: m.threshold, id: m.id! }));
   },
+  // Edit name, city/position and message with the lightstick's private key. Returns 'published' | 'pending'
+  // (sent back to moderation) | 'not_found' | 'hidden' | 'duplicate' | 'invalid' | 'too_many'.
+  async edit(id: string, token: string, f: { name: string; city: string; msg: string; lon: number; lat: number }): Promise<string> {
+    if (sb) {
+      const { data, error } = await sb.rpc('edit_light', { p_id: id, p_token: token, p_name: f.name, p_city: f.city, p_msg: f.msg, p_lon: f.lon, p_lat: f.lat });
+      if (error) throw error; return String(data);
+    }
+    const a = localAll(), d = a.find((x) => x.id === id);
+    if (!d || d.th !== (await sha(token))) return 'not_found';
+    if (a.some((x) => x.id !== id && String(x.msg).toLowerCase() === f.msg.toLowerCase())) return 'duplicate';
+    const status = needsReview(f.msg + ' ' + f.name + ' ' + f.city) ? 'pending' : d.status;
+    Object.assign(d, { name: f.name, city: f.city, msg: f.msg, lon: +f.lon.toFixed(3), lat: +f.lat.toFixed(3), status });
+    LS.set('ml_local', a); return status;
+  },
   async report(id: string) {
     if (sb) { const { error } = await sb.rpc('report_light', { p_id: id }); if (error) throw error; return; }
     const a = LS.get<any[]>('ml_reports', []); a.push({ id, at: Date.now() }); LS.set('ml_reports', a);

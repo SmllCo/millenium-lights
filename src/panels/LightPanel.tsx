@@ -57,6 +57,7 @@ export function LightPanel({ light, mine }: { light: LightPoint; mine?: boolean 
         </div>
         <p style={{ margin: '14px 0 0', display: 'flex', justifyContent: 'space-between', gap: 12 }}>
           <button className="link" onClick={() => { close(); map.current?.reset(); }}>Back to the world</button>
+          {isMine && mineStore.all().some((x) => x.id === d.id && x.token) ? <button className="link" onClick={() => open({ kind: 'edit', id: d.id })}>Edit my lightstick</button> : null}
           {isMine ? null : <button className="link" disabled={reported === 2} onClick={report}>{reported === 0 ? 'Report' : reported === 1 ? 'Report this message?' : 'Reported'}</button>}
         </p>
       </div>

@@ -18,7 +18,7 @@ export function PublishedPanel({ light }: { light: LightPoint }) {
         </div>
         <span className="lbl">Save your link</span>
         <CopyLink link={lightLink(light.id)} aria="Your lightstick link" />
-        <p className="note" style={{ textAlign: 'left' }}>Open it on any device to find your lightstick again.</p>
+        <p className="note" style={{ textAlign: 'left' }}>Open it on any device to find your lightstick again. To change your name, city or message later, use <b>Find my lightstick</b> on this device.</p>
       </div>
     </>
   );

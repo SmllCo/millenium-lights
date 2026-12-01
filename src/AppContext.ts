@@ -19,6 +19,7 @@ export type Panel =
   | { kind: 'awaiting'; id: string }
   | { kind: 'milestone'; t: number; link?: boolean }
   | { kind: 'milestone-mine'; t: number; id: string }
+  | { kind: 'edit'; id: string }
   | { kind: 'mshare'; t: number; light: LightDetail | null; link?: boolean };
 
 export type NewDoc = { id: string; color: string; lon: number; lat: number; country: string; at: number; status: string };
@@ -34,6 +35,7 @@ export type Ctx = {
   map: RefObject<MapApi | null>;
   lit(doc: NewDoc, shake: boolean): void;
   forget(id: string): void;
+  upsert(L: LightPoint): void;
 };
 export const AppCtx = createContext<Ctx>(null as any);
 export const useApp = () => useContext(AppCtx);

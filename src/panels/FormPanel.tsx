@@ -181,7 +181,7 @@ function LightForm() {
 }
 
 /** City input with suggestions (OpenStreetMap, GeoNames as backup), limited to the chosen country. */
-function CityField({ value, country, onType, onPick, inputRef, invalid }: { value: string; country: string; onType: (v: string) => void; onPick: (h: CityHit) => void; inputRef?: any; invalid?: boolean }) {
+export function CityField({ value, country, onType, onPick, inputRef, invalid }: { value: string; country: string; onType: (v: string) => void; onPick: (h: CityHit) => void; inputRef?: any; invalid?: boolean }) {
   const [hits, setHits] = useState<CityHit[]>([]);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);

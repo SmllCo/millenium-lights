@@ -189,6 +189,11 @@ create index if not exists contact_log_ip_idx on public.contact_log (ip_hash, cr
 create index if not exists contact_log_time_idx on public.contact_log (created_at);
 alter table public.contact_log enable row level security;
 revoke all on public.contact_log from anon, authenticated;
+-- The "contact" Edge Function reads and writes this table directly with the service role
+-- (counting recent messages for rate limiting, then logging the new one). Without these grants it
+-- answers {"ok":false,"error":"server"}. Nothing else is granted: no UPDATE/DELETE, and browsers still have no access.
+grant select, insert on table public.contact_log to service_role;
+grant usage on sequence public.contact_log_id_seq to service_role;
 
 -- ---------- Explore: latest lightsticks (accessible list view) ----------
 create or replace function public.recent_lights() returns json
@@ -315,3 +320,53 @@ language sql stable security definer set search_path = public, extensions as $$
 $$;
 
 grant execute on function public.milestones_public(), public.my_milestones(text[], text[]) to anon, authenticated;
+
+-- ---------- Editing a lightstick ----------
+-- The fan who lit a lightstick can change its name, city (and position) and message with the private key
+-- kept on their device — the same key that lets them remove it. Country and color stay as lit.
+-- The same rules as lighting apply: all fields required, no copy of someone else's message, and links,
+-- e-mail addresses, phone numbers or flagged words send it back to moderation.
+alter table public.lights add column if not exists edited_at timestamptz;
+alter table public.lights add column if not exists edits int not null default 0;
+
+create or replace function public.edit_light(
+  p_id text, p_token text, p_name text, p_city text, p_msg text, p_lon double precision, p_lat double precision)
+returns text language plpgsql security definer set search_path = public, extensions as $$
+declare
+  r lights%rowtype;
+  v_name text := trim(coalesce(p_name, ''));
+  v_city text := trim(coalesce(p_city, ''));
+  v_msg  text := trim(coalesce(p_msg, ''));
+  v_txt  text;
+  v_status text;
+begin
+  select * into r from lights
+  where id = p_id and token_hash = encode(digest(coalesce(p_token, ''), 'sha256'), 'hex')
+  for update;
+  if not found then return 'not_found'; end if;           -- wrong key or no such lightstick (indistinguishable on purpose)
+  if r.status = 'hidden' then return 'hidden'; end if;     -- moderated out: can't be edited back in
+  if r.edits >= 30 then return 'too_many'; end if;
+  if char_length(v_name) not between 1 and 40 or char_length(v_city) not between 1 and 60
+     or char_length(v_msg) not between 2 and 500
+     or p_lon is null or p_lat is null or p_lon not between -180 and 180 or p_lat not between -90 and 90 then
+    return 'invalid';
+  end if;
+  if exists (select 1 from lights where id <> p_id and lower(msg) = lower(v_msg) and created_at > now() - interval '30 days') then
+    return 'duplicate';
+  end if;
+
+  v_txt := lower(v_msg || ' ' || v_name || ' ' || v_city);
+  v_status := case
+    when v_txt ~ '(https?://|www\.|[a-z0-9-]+\.(com|net|org|io|ru|xyz|ly|me|co)\M|@[a-z0-9-]+\.[a-z])'
+      or v_txt ~ '\d[\d\s().-]{8,}\d'
+      or v_txt ~ '\m(fuck|shit|cunt|bitch|whore|slut|nigg|fag|retard|rape|kys|kill yourself|nazi)'
+    then 'pending' else r.status end;
+
+  update lights set name = v_name, city = v_city, msg = v_msg,
+                    lon = round(p_lon::numeric, 3), lat = round(p_lat::numeric, 3),
+                    status = v_status, edited_at = now(), edits = edits + 1
+  where id = p_id;
+  return v_status;   -- 'published' | 'pending'
+end $$;
+revoke execute on function public.edit_light(text, text, text, text, text, double precision, double precision) from public;
+grant execute on function public.edit_light(text, text, text, text, text, double precision, double precision) to anon, authenticated;

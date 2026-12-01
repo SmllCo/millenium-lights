@@ -155,6 +155,7 @@ export default function App({ initialPath = '/' }: { initialPath?: string }) {
       setOpen(false);
       setCer({ doc, shake });
     },
+    upsert(L: LightPoint) { setPoints((p) => new Map(p).set(L.id, L)); },
     forget(id: string) { setPoints((p) => { const n = new Map(p); n.delete(id); return n; }); DET.delete(id); },
   };
 

@@ -7,7 +7,7 @@ import { SheetHead } from '../components/Sheet';
 import { mountTurnstile } from '../lib/turnstile';
 
 export function ContactPanel() {
-  const { close } = useApp();
+  const { close, open } = useApp();
   const [v, setV] = useState({ name: '', email: '', message: '' });
   const [err, setErr] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -32,11 +32,17 @@ export function ContactPanel() {
     const fail = () => { setBusy(false); setErr({ all: 'We couldn’t send your message. Please try again.' }); bot.current?.reset(); };
     if (!CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY) return fail();
     try {
-      const r = await fetch(CONFIG.SUPABASE_URL.replace(/\/$/, '') + '/functions/v1/CONTACT', {
+      const body = JSON.stringify({ name, email, message, website: hp.current?.value || '', elapsed: Date.now() - opened.current, turnstile: bot.current?.token() || '' });
+      const send = (fn: string) => fetch(CONFIG.SUPABASE_URL.replace(/\/$/, '') + '/functions/v1/' + fn, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', apikey: CONFIG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CONFIG.SUPABASE_ANON_KEY },
-        body: JSON.stringify({ name, email, message, website: hp.current?.value || '', elapsed: Date.now() - opened.current, turnstile: bot.current?.token() || '' }),
+        body,
       });
+      // The function may be deployed as "contact" or "CONTACT". If the first name isn't found the browser's
+      // permission check fails before anything is sent, so trying the other name can't send twice.
+      let r: Response;
+      try { r = await send('contact'); if (r.status === 404) r = await send('CONTACT'); }
+      catch { r = await send('CONTACT'); }
       const out = await r.json().catch(() => ({}));
       if (!r.ok || out.ok !== true) return fail();
     } catch { return fail(); }
@@ -48,6 +54,7 @@ export function ContactPanel() {
       <SheetHead title="Get in touch" onClose={close} />
       <div className="sh-b">
         <p className="prose" style={{ margin: 0, color: '#c9d5ea' }} role="status">Thanks for reaching out! Your message has been sent.</p>
+        <p className="note" style={{ textAlign: 'left', marginTop: 12 }}>We’ll reply from <b>contact@bsbarmy.com</b>. If you don’t see our reply, please check your spam or junk folder.</p>
         <button className="primary" style={{ marginTop: 20 }} onClick={close}>Back to the world</button>
       </div>
     </>
@@ -58,6 +65,7 @@ export function ContactPanel() {
       <SheetHead title="Get in touch" onClose={close} />
       <div className="sh-b">
         <p className="prose" style={{ margin: '0 0 4px', color: '#c9d5ea' }}>Have a question, suggestion or something to share? We’d love to hear from you.</p>
+        <p className="tip">Want to change your name, city or message? <button type="button" className="link" onClick={() => open({ kind: 'find' })}>Open Find my lightstick</button> on the device you used to light it and choose <b>Edit my lightstick</b>.</p>
         <form noValidate onSubmit={submit}>
           <label className="lbl" htmlFor="cName">Name</label>
           <input ref={refs.name} className="in" id="cName" maxLength={80} autoComplete="name" required value={v.name} onChange={f('name')} aria-describedby="ceName" />
