@@ -87,6 +87,11 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
       if (l.id.startsWith('ml-')) continue;
       const sl = l['source-layer'] || '', id = l.id;
       if (hide.test(id)) { m.setLayoutProperty(id, 'visibility', 'none'); continue; }
+      // MapLibre/OpenFreeMap: a clean map like before — no roads, railways, airports or land-use patches
+      if (LIBRE && (/^(transportation|transportation_name|aeroway|landuse|landcover|park)$/.test(sl) || /highway|road|bridge|tunnel|aeroway|landuse|landcover|park|wood|grass|ice|sand/.test(id))) {
+        m.setLayoutProperty(id, 'visibility', 'none'); continue;
+      }
+      if (LIBRE && (sl === 'waterway' || /waterway|river/.test(id))) { try { m.setLayerZoomRange(id, Math.max(8, l.minzoom || 0), l.maxzoom ?? 24); } catch { /* ignore */ } }
       if (l.type === 'background') paint.current.push([id, 'background-color', 'land']);
       else if (l.type === 'fill') {
         if (sl === 'water' || /water/.test(id)) paint.current.push([id, 'fill-color', 'water']);
