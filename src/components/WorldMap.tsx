@@ -102,11 +102,44 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
         else paint.current.push([id, 'line-color', 'road']);
       } else if (l.type === 'symbol') {
         try { m.setPaintProperty(id, 'icon-opacity', 0); } catch { /* ignore */ }
+        if (LIBRE) tameLabel(m, l, sl);
         const major = /country|continent|state|settlement-major|settlement-label|place-city|place_city|city/.test(id);
         paint.current.push([id, 'text-color', /water|marine/.test(id) ? 'waterLabel' : major ? 'labelMajor' : 'label']);
         paint.current.push([id, 'text-halo-color', 'halo']);
       } else if (l.type === 'hillshade') m.setLayoutProperty(id, 'visibility', 'none');
     }
+  }
+
+  /**
+   * OpenFreeMap labels: English names only, and fewer of them when zoomed out — like the Mapbox look:
+   * continents on the globe, countries from zoom 3, cities from 4.5, states/provinces and small places only up close.
+   */
+  function tameLabel(m: any, l: any, sl: string) {
+    const id = l.id;
+    const en = ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name:latin'], ['get', 'name']];
+    try { if (m.getLayoutProperty(id, 'text-field') !== undefined) m.setLayoutProperty(id, 'text-field', en); } catch { /* not a text layer */ }
+    // only ever raise the zoom at which a label appears; keep the style's own upper limit
+    const from = (z: number) => { try { m.setLayerZoomRange(id, Math.max(z, l.minzoom || 0), l.maxzoom ?? 24); } catch { /* ignore */ } };
+    if (sl === 'place' || /place/.test(id)) {
+      if (/continent/.test(id)) m.setLayoutProperty(id, 'visibility', 'none');          // drawn by us instead
+      else if (/country/.test(id)) from(3);
+      else if (/state|province/.test(id)) from(6);
+      else if (/capital|city/.test(id)) from(4.5);
+      else from(8);                                                                        // towns, villages, suburbs…
+    } else if (sl === 'transportation_name' || /road|highway|street/.test(id)) from(11);
+  }
+
+  /** Continent names on the globe (OpenFreeMap has none at this zoom). Same spaced capitals as before. */
+  function addContinentLabels() {
+    const m = map.current;
+    const C: [string, number, number][] = [['North America', -100, 46], ['South America', -60, -14], ['Europe', 16, 53], ['Africa', 19, 6], ['Asia', 92, 46], ['Oceania', 135, -24]];
+    m.addSource('ml-continents', { type: 'geojson', data: { type: 'FeatureCollection', features: C.map(([n, x, y]) => ({ type: 'Feature', properties: { n }, geometry: { type: 'Point', coordinates: [x, y] } })) } });
+    m.addLayer({
+      id: 'ml-continent', type: 'symbol', source: 'ml-continents', maxzoom: 3,
+      layout: { 'text-field': ['get', 'n'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-transform': 'uppercase', 'text-letter-spacing': .12, 'text-max-width': 8 },
+      paint: { 'text-color': '#D5E3F8', 'text-halo-color': '#0B0E1C', 'text-halo-width': 1.2, 'text-opacity': .85 },
+    });
+    paint.current.push(['ml-continent', 'text-color', 'labelMajor'], ['ml-continent', 'text-halo-color', 'halo']);
   }
 
   function addLightLayers() {
@@ -181,7 +214,7 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
       m.addControl(new gl.AttributionControl({ compact: true }), 'bottom-right');
       m.on('style.load', () => {
         if (LIBRE) { try { m.setProjection({ type: 'globe' }); } catch { /* older MapLibre: flat map */ } m.setPadding(basePad()); }
-        classifyStyle(); addLightLayers(); ready.current = true;
+        classifyStyle(); if (LIBRE) addContinentLabels(); addLightLayers(); ready.current = true;
         pal.current = MPAL[cb.current.mode]; paintMap(pal.current);
       });
       m.on('click', (e: any) => tapAt(e.point));
