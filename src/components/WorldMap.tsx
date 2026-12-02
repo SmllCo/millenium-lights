@@ -247,7 +247,8 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
       m.touchZoomRotate.disableRotation();
       // Map credits: MapLibre/OpenFreeMap shows "OpenFreeMap © OpenMapTiles Data from OpenStreetMap" in full
       // on wider screens and as an (i) button on phones; Mapbox keeps its compact credit + logo.
-      m.addControl(new gl.AttributionControl(LIBRE ? {} : { compact: true }), 'bottom-right');
+      // MapLibre: the map credits are shown in the page footer (see App.tsx, .credits). Mapbox keeps its own control.
+      if (!LIBRE) m.addControl(new gl.AttributionControl({ compact: true }), 'bottom-right');
       m.on('style.load', () => {
         if (LIBRE) { try { m.setProjection({ type: 'globe' }); } catch { /* older MapLibre: flat map */ } m.setPadding(basePad()); }
         classifyStyle(); if (LIBRE) addContinentLabels(); addLightLayers(); ready.current = true;
