@@ -1,10 +1,10 @@
 // GET /api/points            → every published lightstick (for the map)
-// GET /api/points?recent=1   → only the ones lit, approved or edited in the last 15 minutes
+// GET /api/points?recent=1   → only the ones lit, approved or edited in the last 20 minutes
 //
 // A shared cache in front of Supabase. Vercel's CDN keeps each answer for everyone:
-//   - the full list for 60 s (and serves the previous copy while refreshing, up to 5 min),
-//   - the recent list for 20 s.
-// So Supabase answers about once a minute per Vercel region, however many fans have the map open,
+//   - the full list for 5 min (and serves the previous copy while refreshing, up to 5 min more),
+//   - the recent list for 30 s; it covers 20 minutes, so it always fills the gap of an older full list.
+// So Supabase (and Vercel's origin transfer) answers a few times an hour per Vercel region, however many fans have the map open,
 // instead of once per visitor every 90 seconds.
 //
 // Same format as the light_points() database function: [id, 'w'|'b', lon, lat, country, created_ms].
@@ -13,8 +13,8 @@
 // Environment variables (Vercel → Settings → Environment Variables):
 //   SUPABASE_URL, SUPABASE_ANON_KEY   — already set for /light/<id> pages
 
-const FULL = 'public, max-age=30, s-maxage=60, stale-while-revalidate=300';
-const RECENT = 'public, max-age=10, s-maxage=20, stale-while-revalidate=60';
+const FULL = 'public, max-age=60, s-maxage=300, stale-while-revalidate=300';
+const RECENT = 'public, max-age=15, s-maxage=30, stale-while-revalidate=30';
 
 export default async function handler(req, res) {
   const recent = String((req.query && req.query.recent) || '') === '1';
@@ -27,7 +27,7 @@ export default async function handler(req, res) {
     const r = await fetch(`${base.replace(/\/$/, '')}/rest/v1/rpc/${recent ? 'light_points_recent' : 'light_points'}`, {
       method: 'POST',
       headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: recent ? '{"p_minutes":15}' : '{}',
+      body: recent ? '{"p_minutes":20}' : '{}',
       signal: AbortSignal.timeout(8000),
     });
     if (!r.ok) throw new Error(`Supabase responded ${r.status}`);

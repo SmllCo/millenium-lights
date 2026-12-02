@@ -78,11 +78,11 @@ export const store = {
     }
     return localAll().filter((d) => d.status === 'published').map(pick);
   },
-  /** Only the lights lit, approved or edited in the last 15 minutes (small; for the 90-second updates). */
+  /** Only the lights lit, approved or edited in the last 20 minutes (small; for the 90-second updates). */
   async recentPoints(): Promise<LightPoint[]> {
     if (sb) {
       try { return toPoints(await cached('/api/points?recent=1')); }
-      catch { const { data, error } = await sb.rpc('light_points_recent', { p_minutes: 15 }); if (error) throw error; return toPoints(data); }
+      catch { const { data, error } = await sb.rpc('light_points_recent', { p_minutes: 20 }); if (error) throw error; return toPoints(data); }
     }
     return localAll().filter((d) => d.status === 'published').map(pick);
   },
@@ -137,7 +137,7 @@ export const store = {
     if (!d || d.th !== (await sha(token))) return 'not_found';
     if (a.some((x) => x.id !== id && String(x.msg).toLowerCase() === f.msg.toLowerCase())) return 'duplicate';
     const status = needsReview(f.msg + ' ' + f.name + ' ' + f.city) ? 'pending' : d.status;
-    Object.assign(d, { name: f.name, city: f.city, msg: f.msg, lon: +f.lon.toFixed(3), lat: +f.lat.toFixed(3), status });
+    Object.assign(d, { name: f.name, city: f.city, msg: f.msg, lon: +f.lon.toFixed(4), lat: +f.lat.toFixed(4), status });
     LS.set('ml_local', a); return status;
   },
   async report(id: string) {

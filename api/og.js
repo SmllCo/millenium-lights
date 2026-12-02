@@ -16,8 +16,10 @@ const BLUE = '#62BCFF', WHITE = '#F5FAFF';
 let REGION = null;
 try { REGION = new Intl.DisplayNames(['en'], { type: 'region' }); } catch {}
 const country = (c) => { if (c === 'XK') return 'Kosovo'; try { return (REGION && REGION.of(c)) || c; } catch { return c; } };
+// Invisible "blank" characters pasted from Instagram etc. become plain spaces (they leave wide gaps otherwise).
+const INVIS = /[\u2800\u3164\u115F\u1160\uFFA0\u2000-\u200A\u202F\u205F\u00A0\u0085\u2028\u2029]/g;
 const clip = (s, n) => {
-  const t = String(s ?? '').replace(/\s+/g, ' ').trim();
+  const t = String(s ?? '').replace(INVIS, ' ').replace(/[\u200B\u2060\uFEFF\u00AD]/g, '').replace(/\s+/g, ' ').trim();
   return t.length > n ? t.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : t;
 };
 

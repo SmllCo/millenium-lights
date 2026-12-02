@@ -10,7 +10,7 @@ import { Toast } from './components/Toast';
 import { MapApi, WorldMap } from './components/WorldMap';
 import { MilestoneWave } from './components/MilestoneWave';
 import { achieved, dueCelebration, Due, markSeen, milestoneFor, milestoneFromUrl, refreshMilestones, seen } from './lib/milestones';
-import { fmt, LS, reducedMotion } from './lib/util';
+import { fmt, LS, reducedMotion, shownAt } from './lib/util';
 import { Mode, resolveMode } from './lib/palette';
 import { lightIdFromUrl, syncRoute } from './lib/route';
 import { DET, LightPoint, mine, store } from './lib/store';
@@ -64,7 +64,8 @@ export default function App({ initialPath = '/' }: { initialPath?: string }) {
   const openLight: Ctx['openLight'] = useCallback((L, opts = {}) => {
     setSelected(L);
     show({ kind: 'light', light: L, mine: opts.mine });
-    if (opts.fly !== false) map.current?.flyTo(L.lon, L.lat, Math.max(map.current.zoom(), 9), true);
+    // fly close enough that this light is on its own, not hidden inside a cluster (e.g. 42 lights in Quito)
+    if (opts.fly !== false && map.current) { const [lon, lat] = shownAt(L); map.current.flyTo(lon, lat, Math.min(15, Math.max(map.current.zoom(), 9, map.current.soloZoom(L))), true); }
   }, [show]);
 
   const discover = useCallback((exclude?: string) => {

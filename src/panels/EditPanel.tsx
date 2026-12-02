@@ -64,7 +64,7 @@ export function EditPanel({ id }: { id: string }) {
     };
     if (problems[r]) { setErr({ all: problems[r] }); return; }
     track('lightstick-edited', { status: r });
-    const upd: LightDetail = { ...d, name: n, city: cityName, msg: m, lon: +lon.toFixed(3), lat: +lat.toFixed(3), status: r };
+    const upd: LightDetail = { ...d, name: n, city: cityName, msg: m, lon: +lon.toFixed(4), lat: +lat.toFixed(4), status: r };
     if (r === 'published') {
       DET.set(id, upd);
       const P = points.get(id) || d; const L = { ...P, lon: upd.lon, lat: upd.lat };

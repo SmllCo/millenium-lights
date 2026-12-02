@@ -86,6 +86,11 @@ Optional bot check: put a Cloudflare Turnstile site key in `VITE_TURNSTILE_SITE_
 ## Map engine: Mapbox or MapLibre
 The map can run on either engine; everything else (lights, clusters, colors, lighting modes, celebrations) is the same.
 
+**Clusters** are computed by the site itself (`src/lib/cluster.ts`), not by the map engine. On MapLibre's globe the
+zoom changes when the map is dragged north or south, which made the built-in clusters regroup during a simple drag.
+Our clustering picks its level from a latitude-corrected zoom with a small margin, so clusters only change when you
+really zoom. Sizes and the cluster radius are in `LOOK` at the top of `src/components/WorldMap.tsx`.
+
 | `VITE_MAP_PROVIDER` | Engine | Map data | Cost |
 |---|---|---|---|
 | `mapbox` (default) | Mapbox GL JS | Mapbox dark style (needs `VITE_MAPBOX_TOKEN`) | 50,000 free map loads a month, then billed per load |
