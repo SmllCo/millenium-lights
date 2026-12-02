@@ -30,6 +30,9 @@ export const seen = { general: (t: number) => get(key(t, 'seen')), contributor: 
 export function markSeen(t: number, contributor = false) {
   set(key(t, 'seen'));                       // the contributor's card counts as seeing the general one too
   if (contributor) set(key(t, 'contributor-seen'));
+  // Seeing a celebration also retires any smaller one still in its 48 h window
+  // (e.g. 1,000 and 5,000 both active): a newcomer sees only the biggest, once.
+  for (const m of achieved()) if (m.threshold < t) set(key(m.threshold, 'seen'));
 }
 
 // --- what's achieved, and what this device's own lightsticks reached ---
