@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppCtx, Ctx, NewDoc, Panel } from './AppContext';
 import { AboutContent } from './components/AboutContent';
 import { Ceremony, CeremonyDoc } from './components/Ceremony';
-import { InfoIcon, LocateIcon, ShareIcon } from './components/Icons';
+import { InfoIcon, LocateIcon, ShareIcon, RankIcon } from './components/Icons';
 import { LightingMenu } from './components/LightingMenu';
 import { Sheet } from './components/Sheet';
 import { Toast } from './components/Toast';
@@ -20,7 +20,7 @@ import { PanelView, panelMeta } from './panels';
 // Which sheets count as an event in the visit stats (opening a lightstick counts too, as "light-viewed").
 const TRACKED: Partial<Record<Panel['kind'], string>> = {
   form: 'form-opened', explore: 'explore-opened', find: 'find-opened', stats: 'stats-opened',
-  share: 'share-opened', contact: 'contact-opened', light: 'light-viewed', group: 'group-viewed',
+  share: 'share-opened', contact: 'contact-opened', countries: 'countries-opened', light: 'light-viewed', group: 'group-viewed',
 };
 
 export default function App({ initialPath = '/' }: { initialPath?: string }) {
@@ -229,6 +229,11 @@ export default function App({ initialPath = '/' }: { initialPath?: string }) {
         </footer>
       </main>
 
+      <nav className="ltools" aria-label="Top countries">
+        <button className="rankbtn" aria-label="Top countries: where the BSB Army shines brightest" onClick={() => show({ kind: 'countries' })}>
+          <RankIcon /><span>Top countries</span>
+        </button>
+      </nav>
       <nav className="tools" aria-label="Site">
         <LightingMenu mode={mode} onChange={changeMode} />
         <a className="ib" href="/about" aria-label="About Millennium Lights"

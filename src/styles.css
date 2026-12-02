@@ -235,3 +235,21 @@ h1{text-transform:uppercase}
 .maplibregl-ctrl-attrib.maplibregl-compact{background:rgba(11,14,28,.6)!important;color:#92A9CF}
 .maplibregl-ctrl-attrib.maplibregl-compact a{color:#92A9CF}
 .maplibregl-ctrl-attrib-button{filter:invert(.75)}
+/* ---------- Top countries ---------- */
+.rank{list-style:none;margin:14px 0 8px;padding:0;display:grid;gap:4px}
+.rank button{position:relative;display:grid;grid-template-columns:22px 24px 1fr auto;align-items:center;gap:8px;width:100%;padding:9px 10px 13px;border-radius:12px;text-align:left;color:var(--ink);font-size:15px;background:transparent;transition:background .2s}
+.rank button:hover{background:rgba(146,169,207,.08)}
+.rank .rk{color:var(--ink2);font-variant-numeric:tabular-nums;font-size:13px}
+.rank li:nth-child(-n+3) .rk{color:var(--ink);font-weight:500}
+.rank .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank .ct{color:#D5E3F8;font-variant-numeric:tabular-nums}
+.rank .rb{position:absolute;left:10px;bottom:5px;height:3px;max-width:calc(100% - 20px);border-radius:3px;background:linear-gradient(90deg,#62BCFF,#F5FAFF);opacity:.75}
+.top3{display:block;width:100%;margin-top:18px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;text-align:left;color:var(--ink);background:rgba(11,14,28,.3)}
+.top3 .t3{display:flex;gap:6px;align-items:baseline;padding:3px 0;font-size:15px}
+.top3 .t3 b{width:16px;font-weight:500;color:var(--ink2)}
+.top3 .t3 em{margin-left:auto;font-style:normal;color:#D5E3F8;font-variant-numeric:tabular-nums}
+.top3 .more{display:block;margin-top:8px;font-size:13px;color:var(--ink2)}
+.ltools{position:fixed;top:calc(var(--safeT) + 10px);left:10px;z-index:6}
+.rankbtn{display:flex;align-items:center;gap:7px;height:40px;padding:0 10px;border-radius:20px;color:var(--ink2);font-size:14px;transition:color .2s,background .2s}
+.rankbtn:hover{color:var(--ink);background:rgba(146,169,207,.12)}
+@media (max-width:759px){.rankbtn{width:40px;padding:0;justify-content:center}.rankbtn span{display:none}}
