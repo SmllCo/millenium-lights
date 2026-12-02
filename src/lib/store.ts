@@ -78,11 +78,11 @@ export const store = {
     }
     return localAll().filter((d) => d.status === 'published').map(pick);
   },
-  /** Only the lights lit, approved or edited in the last 15 minutes (small; for the 90-second updates). */
+  /** Only the lights lit, approved or edited in the last 20 minutes (small; for the 90-second updates). */
   async recentPoints(): Promise<LightPoint[]> {
     if (sb) {
       try { return toPoints(await cached('/api/points?recent=1')); }
-      catch { const { data, error } = await sb.rpc('light_points_recent', { p_minutes: 15 }); if (error) throw error; return toPoints(data); }
+      catch { const { data, error } = await sb.rpc('light_points_recent', { p_minutes: 20 }); if (error) throw error; return toPoints(data); }
     }
     return localAll().filter((d) => d.status === 'published').map(pick);
   },
