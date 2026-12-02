@@ -79,10 +79,14 @@ export function loadWorld() {
 
 // A point in the visitor's city: spread up to ~2 km around the city center so lights don't stack
 // exactly on top of each other, and never more precise than the city itself.
+// A light sits close to its city's center (the city comes from the search, never the visitor's location),
+// spread a little so lights in the same city don't sit exactly on top of each other: within ~600 m,
+// more of them near the center. (Was ±2 km, which put some lights of small coastal towns in the sea.)
 export function placeInCity(lon: number, lat: number, id: string): [number, number] {
   const r = rng(hash(id + 'c'));
   const k = Math.cos((lat * Math.PI) / 180) || 1;
-  return [lon + ((r() - .5) * .036) / k, lat + (r() - .5) * .036];
+  const d = .0055 * Math.sqrt(r()), a = 2 * Math.PI * r();     // .0055° ≈ 600 m
+  return [lon + (d * Math.cos(a)) / k, lat + d * Math.sin(a)];
 }
 
 // When no city is given (or it can't be found): an approximate point inside the chosen country.
