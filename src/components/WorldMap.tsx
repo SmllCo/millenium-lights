@@ -116,7 +116,8 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
     }
   }
 
-  /** OpenFreeMap: hide borders drawn at sea (territorial waters around coasts and islands); keep land borders. */
+  /** OpenFreeMap: hide borders drawn at sea (territorial waters around coasts and islands) and keep
+   *  state/province borders for when you zoom in; country borders on land stay as they are. */
   function dropMaritime(m: any, id: string) {
     const LEG = ['==', '!=', '<', '<=', '>', '>=', 'in', '!in'];
     // style filters come in two syntaxes (old "legacy" and newer expressions) that can't be mixed
@@ -127,6 +128,12 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
       const notSea = legacy(f) ? ['!=', 'maritime', 1] : ['!=', ['get', 'maritime'], 1];
       m.setFilter(id, f ? ['all', f, notSea] : notSea);
     } catch { /* keep the layer as it is */ }
+    // state/province borders (admin level 3 and up) fade in only from zoom 5–6.5; country borders always show
+    try {
+      m.setPaintProperty(id, 'line-opacity', ['interpolate', ['linear'], ['zoom'],
+        5, ['case', ['<=', ['to-number', ['get', 'admin_level'], 2], 2], 1, 0],
+        6.5, 1]);
+    } catch { /* ignore */ }
   }
 
   /**
