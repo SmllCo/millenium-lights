@@ -46,6 +46,18 @@ function padFor(sheet: boolean) {
   return p;
 }
 const LIBRE = CONFIG.MAP_PROVIDER === 'maplibre';
+/**
+ * How the lights look. Tuned at ~6,000 lights (Dec 2026): smaller halos and a tighter cluster radius
+ * show more separate lights in dense areas (Europe, Mexico) without the glows melting together.
+ * Was: clusterRadius 26, halo 1, core 1, clusterMax 2.8, clusterGrowth .28.
+ */
+const LOOK = {
+  clusterRadius: 22,   // px: lights closer than this on screen merge into one cluster
+  halo: .8,            // outer glow and its dark shade: -20 %
+  core: .88,           // bright centre and inner glow: -12 %
+  clusterMax: 2.4,     // a big cluster is at most 2.4x the size of a single light (was 2.8x)
+  clusterGrowth: .25,  // how fast clusters grow with their number of lights (log scale)
+};
 const rgba = (h: string, a: number) => { const [r, g, b] = hex(h); return `rgba(${r},${g},${b},${a})`; };
 
 export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) {
@@ -178,16 +190,16 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
 
   function addLightLayers() {
     const m = map.current;
-    m.addSource('ml-lights', { type: 'geojson', data: fc(cb.current.lights), cluster: true, clusterRadius: 26, clusterMaxZoom: 10, clusterProperties: { w: ['+', ['case', ['==', ['get', 'c'], 'w'], 1, 0]] } });
-    const F = ['case', ['has', 'point_count'], ['min', 2.8, ['+', 1, ['*', .28, ['ln', ['get', 'point_count']]]]], 1];
+    m.addSource('ml-lights', { type: 'geojson', data: fc(cb.current.lights), cluster: true, clusterRadius: LOOK.clusterRadius, clusterMaxZoom: 10, clusterProperties: { w: ['+', ['case', ['==', ['get', 'c'], 'w'], 1, 0]] } });
+    const F = ['case', ['has', 'point_count'], ['min', LOOK.clusterMax, ['+', 1, ['*', LOOK.clusterGrowth, ['ln', ['get', 'point_count']]]]], 1];
     const white = ['case', ['has', 'point_count'], ['>', ['*', 2, ['get', 'w']], ['get', 'point_count']], ['==', ['get', 'c'], 'w']];
     const colr = ['case', white, '#e9f3ff', BLUE];
-    const size = (a: number, b: number, c: number, d: number) => ['interpolate', ['linear'], ['zoom'], 0, ['*', a, F], 5, ['*', b, F], 10, ['*', c, F], 16, ['*', d, F]];
+    const size = (k: number, a: number, b: number, c: number, d: number) => ['interpolate', ['linear'], ['zoom'], 0, ['*', a * k, F], 5, ['*', b * k, F], 10, ['*', c * k, F], 16, ['*', d * k, F]];
     const base = { source: 'ml-lights', type: 'circle' };
-    m.addLayer({ ...base, id: 'ml-shade', paint: { 'circle-radius': size(7, 9, 12, 15), 'circle-color': '#08101f', 'circle-blur': 1, 'circle-opacity': 0 } });
-    m.addLayer({ ...base, id: 'ml-glow', paint: { 'circle-radius': size(13, 17, 24, 30), 'circle-color': colr, 'circle-blur': 1, 'circle-opacity': .5 } });
-    m.addLayer({ ...base, id: 'ml-mid', paint: { 'circle-radius': size(4.2, 5.4, 7.5, 9.5), 'circle-color': colr, 'circle-blur': .7, 'circle-opacity': .8 } });
-    m.addLayer({ ...base, id: 'ml-core', paint: { 'circle-radius': size(1.7, 2.1, 2.8, 3.4), 'circle-color': '#ffffff', 'circle-blur': .2 } });
+    m.addLayer({ ...base, id: 'ml-shade', paint: { 'circle-radius': size(LOOK.halo, 7, 9, 12, 15), 'circle-color': '#08101f', 'circle-blur': 1, 'circle-opacity': 0 } });
+    m.addLayer({ ...base, id: 'ml-glow', paint: { 'circle-radius': size(LOOK.halo, 13, 17, 24, 30), 'circle-color': colr, 'circle-blur': 1, 'circle-opacity': .5 } });
+    m.addLayer({ ...base, id: 'ml-mid', paint: { 'circle-radius': size(LOOK.core, 4.2, 5.4, 7.5, 9.5), 'circle-color': colr, 'circle-blur': .7, 'circle-opacity': .8 } });
+    m.addLayer({ ...base, id: 'ml-core', paint: { 'circle-radius': size(LOOK.core, 1.7, 2.1, 2.8, 3.4), 'circle-color': '#ffffff', 'circle-blur': .2 } });
     m.on('mouseenter', 'ml-glow', () => { m.getCanvas().style.cursor = 'pointer'; });
     m.on('mouseleave', 'ml-glow', () => { m.getCanvas().style.cursor = ''; });
   }
