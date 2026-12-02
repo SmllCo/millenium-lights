@@ -2,6 +2,7 @@ import { GOAL } from '../config';
 import { useApp } from '../AppContext';
 import { SheetHead } from '../components/Sheet';
 import { fmt } from '../lib/util';
+import { flag, topCountries } from './CountriesPanel';
 
 export function StatsPanel() {
   const { lights, local, close, open } = useApp();
@@ -18,6 +19,15 @@ export function StatsPanel() {
           <div><div className="big" style={{ fontSize: 30 }}>{fmt(cs)}</div><div className="meta">countries represented</div></div>
           <div><div className="big" style={{ fontSize: 30 }}>{fmt(b)} · {fmt(n - b)}</div><div className="meta">Millennium blue · white</div></div>
         </div>
+        {n ? (
+          <button className="top3" onClick={() => open({ kind: 'countries' })}>
+            <span className="lbl" style={{ margin: '0 0 8px' }}>Shining brightest</span>
+            {topCountries(lights, 'all', 3).rows.map((r, i) => (
+              <span key={r.code} className="t3"><b>{i + 1}</b> <span aria-hidden="true">{flag(r.code)}</span> {r.name} <em>{fmt(r.count)}</em></span>
+            ))}
+            <span className="more">See all countries →</span>
+          </button>
+        ) : null}
         {local ? <p className="note" style={{ textAlign: 'left', marginTop: 16 }}>Preview mode: lights are saved on this device only.</p> : null}
         <button className="primary" style={{ marginTop: 20 }} onClick={() => open({ kind: 'form' })}>Light your lightstick</button>
       </div>

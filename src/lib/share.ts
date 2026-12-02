@@ -163,3 +163,38 @@ function ordinalText(n: number) {
   const r100 = n % 100, r10 = n % 10;
   return n.toLocaleString('en-US') + (r100 >= 11 && r100 <= 13 ? 'th' : r10 === 1 ? 'st' : r10 === 2 ? 'nd' : r10 === 3 ? 'rd' : 'th');
 }
+
+// ---------- Top countries card ----------
+export type CountryRow = { code: string; name: string; count: number };
+export async function makeCountriesImage(rows: CountryRow[], total: number, countries: number, day: boolean, story: boolean) {
+  await fontsReady();
+  const { c, g, Wc, Hc } = cardBase(story);
+  const top = story ? 330 : 100;
+  brand(g, Wc, top);
+  let y = top + (story ? 190 : 160);
+  g.fillStyle = '#D5E3F8'; g.font = `300 ${story ? 50 : 40}px Manrope, sans-serif`; g.fillText('Where the BSB Army shines brightest', Wc / 2, y);
+  y += story ? 58 : 44;
+  g.fillStyle = '#92A9CF'; g.font = `400 ${story ? 30 : 24}px Manrope, sans-serif`;
+  const when = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  g.fillText(day ? `Last 24 hours · ${when}` : `Top countries · ${when}`, Wc / 2, y);
+  y += story ? 80 : 66;
+  const list = rows.slice(0, 10), rowH = story ? 84 : 50, x0 = 120, x1 = Wc - 120, max = list[0]?.count || 1;
+  list.forEach((r, i) => {
+    const cy = y + i * rowH;
+    const barW = Math.max(8, ((x1 - x0) * .62) * (r.count / max));
+    const gr = g.createLinearGradient(x0 + 300, 0, x0 + 300 + barW, 0); gr.addColorStop(0, 'rgba(98,188,255,.55)'); gr.addColorStop(1, 'rgba(245,250,255,.75)');
+    g.textAlign = 'left';
+    g.fillStyle = i < 3 ? '#F0F3FA' : '#92A9CF'; g.font = `500 ${story ? 34 : 26}px Manrope, sans-serif`; g.fillText(String(i + 1), x0, cy);
+    g.fillStyle = '#F0F3FA'; g.font = `400 ${story ? 36 : 28}px Manrope, sans-serif`;
+    let nm = r.name; while (g.measureText(nm).width > 250 && nm.length > 4) nm = nm.slice(0, -2) + '…';
+    g.fillText(nm, x0 + 58, cy);
+    g.fillStyle = gr; g.beginPath(); (g as any).roundRect ? (g as any).roundRect(x0 + 310, cy - (story ? 22 : 17), barW * .78, story ? 18 : 14, 9) : g.rect(x0 + 310, cy - 17, barW * .78, 14); g.fill();
+    g.textAlign = 'right'; g.fillStyle = '#D5E3F8'; g.font = `400 ${story ? 32 : 25}px Manrope, sans-serif`; g.fillText(r.count.toLocaleString('en-US'), x1, cy);
+  });
+  g.textAlign = 'center';
+  y += list.length * rowH + (story ? 50 : 22);
+  g.fillStyle = '#92A9CF'; g.font = `400 ${story ? 30 : 24}px Manrope, sans-serif`;
+  g.fillText(`${total.toLocaleString('en-US')} lightsticks · ${countries.toLocaleString('en-US')} countries`, Wc / 2, y);
+  footer(g, Wc, Hc, story);
+  return c;
+}

@@ -54,6 +54,25 @@ create index if not exists lights_device_idx on public.lights (device_hash);
 create index if not exists lights_msg_idx on public.lights (lower(msg), created_at);
 
 drop function if exists public.light_stick(text, text, text, text, text, int, text, double precision, double precision, text);
+-- ---------- Banned visitors ----------
+-- Anonymous hashes (connection and/or device) that may no longer light lightsticks. To ban whoever lit a
+-- given lightstick (and hide it):
+--   insert into public.banned (hash, kind, reason, light_id)
+--   select ip_hash, 'ip', 'abusive message', id from lights where id = '<id>'
+--   union all select device_hash, 'device', 'abusive message', id from lights where id = '<id>' and device_hash is not null
+--   on conflict do nothing;
+--   update lights set status = 'hidden' where id = '<id>';
+-- To lift a ban: delete from public.banned where light_id = '<id>';
+create table if not exists public.banned (
+  hash       text primary key,
+  kind       text not null check (kind in ('ip', 'device')),
+  reason     text,
+  light_id   text,
+  created_at timestamptz not null default now()
+);
+alter table public.banned enable row level security;
+revoke all on public.banned from anon, authenticated;
+
 create or replace function public.light_stick(
   p_id text, p_color text, p_name text, p_country text, p_city text, p_since int,
   p_msg text, p_lon double precision, p_lat double precision, p_token text,
@@ -73,6 +92,10 @@ begin
   if char_length(v_msg) < 2 or char_length(v_msg) > 500 then raise exception 'message required'; end if;
   if char_length(coalesce(p_token, '')) < 16 then raise exception 'invalid token'; end if;
   if coalesce(p_ip_hash, '') = '' or coalesce(p_device_hash, '') = '' then raise exception 'missing visitor hashes'; end if;
+
+  -- banned visitors: they're told their lightstick awaits moderation, but nothing is saved
+  -- (so they don't simply try again from somewhere else)
+  if exists (select 1 from banned where hash in (p_ip_hash, p_device_hash)) then return 'pending'; end if;
 
   -- one lightstick per person: one per device (anonymous random id kept in the browser) …
   if exists (select 1 from lights where device_hash = p_device_hash) then return 'already_lit'; end if;

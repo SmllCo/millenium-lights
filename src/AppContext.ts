@@ -20,6 +20,8 @@ export type Panel =
   | { kind: 'milestone'; t: number; link?: boolean }
   | { kind: 'milestone-mine'; t: number; id: string }
   | { kind: 'edit'; id: string }
+  | { kind: 'countries'; period?: 'all' | 'day' }
+  | { kind: 'cshare'; period: 'all' | 'day' }
   | { kind: 'mshare'; t: number; light: LightDetail | null; link?: boolean };
 
 export type NewDoc = { id: string; color: string; lon: number; lat: number; country: string; at: number; status: string };
