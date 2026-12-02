@@ -1,4 +1,4 @@
-// Top countries: where the BSB Army shines brightest, all time or in the last 24 hours,
+// Top countries: where the Millennium Lights shine brightest, all time or in the last 24 hours,
 // worked out from the published lights already on the map (no extra data is requested).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CONFIG } from '../config';
@@ -32,7 +32,7 @@ export function CountriesPanel({ period: p0 = 'all' }: { period?: Period }) {
   const go = (c: string) => { const ll = CENT[c]; if (!ll) return; close(); map.current?.flyTo(ll[0], ll[1], 3.2, false); };
   return (
     <>
-      <SheetHead title="Where the BSB Army shines brightest" onClose={close} />
+      <SheetHead title="Where the Millennium Lights shine brightest" onClose={close} />
       <div className="sh-b">
         <div className="seg" role="radiogroup" aria-label="Period">
           <button role="radio" aria-checked={period === 'all'} onClick={() => setPeriod('all')}>All time</button>
@@ -68,7 +68,7 @@ export function CountriesSharePanel({ period }: { period: Period }) {
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const link = CONFIG.SITE;
   const data = useMemo(() => topCountries(lights, period), [lights, period]);
-  const text = 'Where the Millenium Lights shines brightest 💙🤍 Light your lightstick for your country!';
+  const text = 'Where the Millennium Lights shine brightest 💙🤍 Light your lightstick for your country!';
   useEffect(() => {
     let live = true; setUrl('');
     makeCountriesImage(data.rows, data.total, data.countries, period === 'day', story).then((c) => { if (live) { canvas.current = c; setUrl(c.toDataURL('image/png')); } });
