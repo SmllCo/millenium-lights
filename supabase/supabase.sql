@@ -144,12 +144,16 @@ begin
 end $$;
 
 -- Every published light as a compact list: [id, color, lon, lat, country, lit-at ms]
+-- Coordinates are rounded to 4 decimals (about 11 m; lights are already spread ~600 m inside their city),
+-- which makes the list about a third smaller.
 create or replace function public.light_points() returns json
 language sql stable security definer set search_path = public as $$
-  select coalesce(json_agg(json_build_array(id, case when color = 'white' then 'w' else 'b' end, lon, lat, country,
+  select coalesce(json_agg(json_build_array(id, case when color = 'white' then 'w' else 'b' end,
+         round(lon::numeric, 4), round(lat::numeric, 4), country,
          (extract(epoch from created_at) * 1000)::bigint) order by created_at), '[]'::json)
   from lights where status = 'published'
 $$;
+
 
 -- Details for published lights; only the status for others (pending / hidden).
 create or replace function public.lights_by_id(p_ids text[]) returns json
@@ -393,3 +397,18 @@ begin
 end $$;
 revoke execute on function public.edit_light(text, text, text, text, text, double precision, double precision) from public;
 grant execute on function public.edit_light(text, text, text, text, text, double precision, double precision) to anon, authenticated;
+
+-- ---------- Light updates for the map (needs published_at and edited_at, added above) ----------
+-- Only the lights that appeared or changed (lit, approved or edited) in the last few minutes.
+-- The map polls this small list instead of downloading every light again.
+create or replace function public.light_points_recent(p_minutes int default 15) returns json
+language sql stable security definer set search_path = public as $$
+  select coalesce(json_agg(json_build_array(id, case when color = 'white' then 'w' else 'b' end,
+         round(lon::numeric, 4), round(lat::numeric, 4), country,
+         (extract(epoch from created_at) * 1000)::bigint) order by created_at), '[]'::json)
+  from lights
+  where status = 'published'
+    and greatest(created_at, coalesce(published_at, created_at), coalesce(edited_at, created_at))
+        > now() - make_interval(mins => least(greatest(coalesce(p_minutes, 15), 1), 60))
+$$;
+grant execute on function public.light_points_recent(int) to anon, authenticated;

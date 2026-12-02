@@ -1,3 +1,4 @@
+import { CONFIG } from './config';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppCtx, Ctx, NewDoc, Panel } from './AppContext';
 import { AboutContent } from './components/AboutContent';
@@ -72,8 +73,17 @@ export default function App({ initialPath = '/' }: { initialPath?: string }) {
     openLight(pool[(Math.random() * pool.length) | 0]);
   }, [lights, openLight, show]);
 
+  const lastFull = useRef(0);
   const refresh = useCallback(async (first = false) => {
-    try { const pts = await store.points(); setPoints(new Map(pts.map((p) => [p.id, p]))); setLoaded(true); }
+    // The full list on arrival and every 10 minutes (also brings removals); in between, only what's new.
+    const full = first || Date.now() - lastFull.current > 10 * 60_000;
+    try {
+      if (full) {   // the cached list can be a few minutes old: top it up with the recent ones
+        const [pts, add] = await Promise.all([store.points(), store.recentPoints().catch(() => [])]);
+        lastFull.current = Date.now(); setPoints(new Map([...pts, ...add].map((p) => [p.id, p]))); setLoaded(true);
+      }
+      else { const add = await store.recentPoints(); if (add.length) setPoints((m) => { const n = new Map(m); for (const p of add) n.set(p.id, p); return n; }); }
+    }
     catch { if (first) toast('Live lights are unavailable right now.'); }
     try { await refreshMilestones(); } catch { /* celebrations are optional */ }
     if (first) {   // a shared /milestone/<n> link opens that milestone, even after its 48 hours
@@ -225,7 +235,15 @@ export default function App({ initialPath = '/' }: { initialPath?: string }) {
           <button className="stats" aria-label={`${lights.length} lightsticks lit, ${countries} countries represented. Show details.`} onClick={() => show({ kind: 'stats' })}>
             <b>{fmt(lights.length)}</b> lightsticks lit · <b>{fmt(countries)}</b> countries represented
           </button>
-          <p className="foot">A worldwide fan celebration of the Backstreet Boys · Unofficial, made by fans for fans.</p>
+          <p className="foot">A worldwide fan celebration of the Backstreet Boys.</p>
+          {CONFIG.MAP_PROVIDER === 'maplibre' ? (<>
+            {/* Map credits (OpenStreetMap licence): full line in the corner on wide screens, behind an "i" button on smaller ones */}
+            <p className="credits">Map <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> · Data <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></p>
+            <details className="credits-m">
+              <summary aria-label="Map credits">i</summary>
+              <p>Map <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> · Data <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></p>
+            </details>
+          </>) : null}
         </footer>
       </main>
 
