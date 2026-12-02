@@ -23,16 +23,34 @@ function stickSvg(color: string) {
 <circle cx="40" cy="187" r="3.6" fill="#dfe6ef" stroke="#7f8ba0" stroke-width="1"/></svg>`;
 }
 const svgImg = (svg: string) => new Promise<HTMLImageElement | null>((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+/**
+ * Text as fans paste it can carry invisible "blank" characters (Braille blank, Hangul filler — common in
+ * Instagram bios), zero-width marks or line separators. Canvas draws them as wide empty gaps that throw
+ * the centred lines off, so they become ordinary spaces before measuring.
+ */
+export const cleanText = (t: string) => String(t || '')
+  .replace(/[\u2800\u3164\u115F\u1160\uFFA0\u2000-\u200A\u202F\u205F\u00A0\u0085\u2028\u2029]/g, ' ')
+  .replace(/[\u200B\u2060\uFEFF\u00AD]/g, '')
+  .replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, '')
+  .replace(/\s+/g, ' ').trim();
 function wrap(g: CanvasRenderingContext2D, text: string, maxW: number, maxLines: number) {
-  const words = text.replace(/\s+/g, ' ').split(' '), lines: string[] = []; let line = '';
+  const words = cleanText(text).split(' '), lines: string[] = []; let line = '';
   for (const w of words) { const t = line ? line + ' ' + w : w; if (g.measureText(t).width > maxW && line) { lines.push(line); line = w; if (lines.length === maxLines) break; } else line = t; }
   if (lines.length < maxLines && line) lines.push(line);
   if (lines.length === maxLines && words.join(' ').length > lines.join(' ').length) lines[maxLines - 1] = lines[maxLines - 1].replace(/\s*\S*$/, '') + '…';
   return lines;
 }
+/** Wraps, and if a line still doesn't fit (a very long word, or the font changed), steps the size down. */
+function fitWrap(g: CanvasRenderingContext2D, text: string, maxW: number, maxLines: number, weight: number, px: number) {
+  for (let size = px; ; size -= 2) {
+    g.font = `${weight} ${size}px Manrope, sans-serif`;
+    const lines = wrap(g, text, maxW, maxLines);
+    if (size <= px * .7 || lines.every((l) => g.measureText(l).width <= maxW)) return { lines, size };
+  }
+}
 export async function makeImage(L: LightDetail | null, story: boolean) {
   const Wc = 1080, Hc = story ? 1920 : 1080, c = document.createElement('canvas'); c.width = Wc; c.height = Hc; const g = c.getContext('2d')!;
-  try { await document.fonts.load('300 40px Manrope'); await document.fonts.load('500 40px Manrope'); } catch { /* fallback font */ }
+  try { await Promise.all(['300', '400', '500'].map((w) => document.fonts.load(w + ' 40px Manrope'))); } catch { /* fallback font */ }
   const gr = g.createRadialGradient(Wc / 2, Hc * .42, 0, Wc / 2, Hc * .42, Hc * .8); gr.addColorStop(0, '#16233d'); gr.addColorStop(1, '#0B0E1C'); g.fillStyle = gr; g.fillRect(0, 0, Wc, Hc);
   g.strokeStyle = 'rgba(64,86,117,.35)'; g.lineWidth = 2; const ox = Wc / 2, oy = Hc * (story ? .4 : .47), rx = 470, ry = 240;
   g.beginPath(); g.ellipse(ox, oy, rx, ry, 0, 0, 7); g.stroke();
@@ -48,10 +66,11 @@ export async function makeImage(L: LightDetail | null, story: boolean) {
   const img = await svgImg(stickSvg(L ? L.color : 'blue')); if (img) { const w = sh * 80 / 262; g.drawImage(img, Wc / 2 - w / 2, sy, w, sh); }
   let y = sy + sh + (story ? 110 : 70);
   if (L) {
-    g.fillStyle = '#F0F3FA'; g.font = `400 ${story ? 44 : 34}px Manrope, sans-serif`;
-    for (const l of wrap(g, '“' + L.msg + '”', Wc - 200, story ? 6 : 3)) { g.fillText(l, Wc / 2, y); y += story ? 62 : 48; }
+    g.fillStyle = '#F0F3FA';
+    const m = fitWrap(g, '“' + cleanText(L.msg) + '”', Wc - 200, story ? 6 : 3, 400, story ? 44 : 34);
+    for (const l of m.lines) { g.fillText(l, Wc / 2, y); y += Math.round(m.size * 1.41); }
     g.fillStyle = '#92A9CF'; g.font = `400 ${story ? 32 : 26}px Manrope, sans-serif`;
-    g.fillText([L.name || 'A BSB Army fan', cname(L.country)].join(' · '), Wc / 2, y + 10);
+    g.fillText([cleanText(L.name) || 'A BSB Army fan', cname(L.country)].join(' · '), Wc / 2, y + 10);
   } else {
     g.fillStyle = '#F0F3FA'; g.font = `400 ${story ? 44 : 36}px Manrope, sans-serif`; g.fillText('Light your lightstick with the BSB Army', Wc / 2, y);
   }
@@ -151,11 +170,12 @@ export async function makeMilestoneContributorImage(t: number, story: boolean, L
   g.fillStyle = '#F0F3FA'; g.font = `400 ${story ? 70 : 54}px Manrope, sans-serif`; g.fillText(`I lit the ${ordinalText(t)} light!`, Wc / 2, y);
   y += story ? 90 : 62;
   if (L.msg) {
-    g.fillStyle = '#D5E3F8'; g.font = `300 ${story ? 40 : 30}px Manrope, sans-serif`;
-    for (const l of wrap(g, '“' + L.msg + '”', Wc - 200, story ? 4 : 2)) { g.fillText(l, Wc / 2, y); y += story ? 56 : 42; }
+    g.fillStyle = '#D5E3F8';
+    const m = fitWrap(g, '“' + cleanText(L.msg) + '”', Wc - 200, story ? 4 : 2, 300, story ? 40 : 30);
+    for (const l of m.lines) { g.fillText(l, Wc / 2, y); y += Math.round(m.size * 1.4); }
   }
   g.fillStyle = '#92A9CF'; g.font = `400 ${story ? 32 : 26}px Manrope, sans-serif`;
-  g.fillText([L.name || 'A BSB Army fan', [L.city, cname(L.country)].filter(Boolean).join(', ')].join(' · '), Wc / 2, y + 8);
+  g.fillText([cleanText(L.name) || 'A BSB Army fan', [cleanText(L.city), cname(L.country)].filter(Boolean).join(', ')].join(' · '), Wc / 2, y + 8);
   footer(g, Wc, Hc, story);
   return c;
 }

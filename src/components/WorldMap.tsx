@@ -66,6 +66,8 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
   const map = useRef<any>(null);
   const marker = useRef<any>(null);
   const ready = useRef(false);
+  const pendingFly = useRef<null | (() => void)>(null);
+  const api = useRef<MapApi | null>(null);
   const paint = useRef<[string, string, string][]>([]);
   const pal = useRef<Pal | null>(null);
   const cb = useRef(props); cb.current = props;
@@ -265,6 +267,9 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
         if (LIBRE) { try { m.setProjection({ type: 'globe' }); } catch { /* older MapLibre: flat map */ } m.setPadding(basePad()); }
         classifyStyle(); if (LIBRE) addContinentLabels(); addLightLayers(); ready.current = true;
         pal.current = MPAL[cb.current.mode]; paintMap(pal.current);
+        const fly = pendingFly.current; pendingFly.current = null; if (fly) requestAnimationFrame(() => fly());
+        const L = cb.current.selected;   // a light opened before the map was ready gets its highlight now
+        if (L && marker.current && hl.current) { hl.current.style.setProperty('--c', L.color === 'white' ? WHITE : BLUE); hl.current.style.display = 'block'; marker.current.setLngLat([L.lon, L.lat]).addTo(m); }
       });
       m.on('click', (e: any) => tapAt(e.point));
       m.on('movestart', (e: any) => { if (e.originalEvent) cb.current.onMove(); });
@@ -299,9 +304,12 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
     else mk.remove();
   }, [props.selected]);
 
-  useImperativeHandle(ref, () => ({
+  useImperativeHandle(ref, () => (api.current = {
     flyTo(lon, lat, zoom, sheet = cb.current.sheetOpen, done) {
-      const m = map.current; if (!m) { done?.(); return; }
+      const m = map.current;
+      // A /light/<id> link can open before the map has finished starting (the lights arrive from the cache
+      // first). Keep the flight and make it as soon as the map is ready, instead of losing it.
+      if (!m || !ready.current) { pendingFly.current = () => api.current?.flyTo(lon, lat, zoom, sheet, done); return; }
       const z = Math.max(.6, Math.min(18, zoom));
       if (done) m.once('moveend', () => done());
       m.flyTo({ center: [lon, lat], zoom: z, padding: padFor(sheet), duration: reducedMotion() ? 0 : Math.min(2600, 1200 + Math.abs(m.getZoom() - z) * 120), curve: 1.5, essential: true });
@@ -324,7 +332,7 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
       if (p.x < -40 || p.y < -40 || p.x > innerWidth + 40 || p.y > innerHeight + 40) return null;
       return [p.x, p.y];
     },
-  }), []);
+  } as MapApi), []);
 
   return (
     <>
