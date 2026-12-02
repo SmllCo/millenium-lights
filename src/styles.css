@@ -235,6 +235,11 @@ h1{text-transform:uppercase}
 .maplibregl-ctrl-attrib.maplibregl-compact{background:rgba(11,14,28,.6)!important;color:#92A9CF}
 .maplibregl-ctrl-attrib.maplibregl-compact a{color:#92A9CF}
 .maplibregl-ctrl-attrib-button{filter:invert(.75)}
+/* Map credits (required by the OpenStreetMap licence): kept visible, but as quiet text instead of a grey box */
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib:not(.maplibregl-compact){background:transparent!important;margin:0 10px 6px 0!important;padding:0!important}
+.maplibregl-ctrl-attrib:not(.maplibregl-compact) .maplibregl-ctrl-attrib-inner,
+.maplibregl-ctrl-attrib:not(.maplibregl-compact) .maplibregl-ctrl-attrib-inner *{background:transparent!important;color:rgba(146,169,207,.45)!important;font-size:10px;line-height:1.4;text-decoration:none}
+.maplibregl-ctrl-attrib:not(.maplibregl-compact) a:hover{color:rgba(146,169,207,.85)!important;text-decoration:underline}
 /* ---------- Top countries ---------- */
 .rank{list-style:none;margin:14px 0 8px;padding:0;display:grid;gap:4px}
 .rank button{position:relative;display:grid;grid-template-columns:22px 24px 1fr auto;align-items:center;gap:8px;width:100%;padding:9px 10px 13px;border-radius:12px;text-align:left;color:var(--ink);font-size:15px;background:transparent;transition:background .2s}
