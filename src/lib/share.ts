@@ -172,7 +172,7 @@ export async function makeCountriesImage(rows: CountryRow[], total: number, coun
   const top = story ? 330 : 100;
   brand(g, Wc, top);
   let y = top + (story ? 190 : 160);
-  g.fillStyle = '#D5E3F8'; g.font = `300 ${story ? 50 : 40}px Manrope, sans-serif`; g.fillText('Where the BSB Army shines brightest', Wc / 2, y);
+  g.fillStyle = '#D5E3F8'; g.font = `300 ${story ? 42 : 36}px Manrope, sans-serif`; g.fillText('Where the Millennium Lights shine brightest', Wc / 2, y);
   y += story ? 58 : 44;
   g.fillStyle = '#92A9CF'; g.font = `400 ${story ? 30 : 24}px Manrope, sans-serif`;
   const when = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });

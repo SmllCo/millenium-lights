@@ -230,7 +230,7 @@ export default function App({ initialPath = '/' }: { initialPath?: string }) {
       </main>
 
       <nav className="ltools" aria-label="Top countries">
-        <button className="rankbtn" aria-label="Top countries: where the BSB Army shines brightest" onClick={() => show({ kind: 'countries' })}>
+        <button className="rankbtn" aria-label="Top countries: where the Millennium Lights shine brightest" onClick={() => show({ kind: 'countries' })}>
           <RankIcon /><span>Top countries</span>
         </button>
       </nav>
