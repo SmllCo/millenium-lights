@@ -13,12 +13,12 @@ export function PublishedPanel({ light }: { light: LightPoint }) {
         <p className="prose" style={{ margin: '0 0 14px', color: '#c9d5ea' }}>Your lightstick is now shining alongside fans around the world.</p>
         <button className="primary" onClick={() => open({ kind: 'share', light: DET.get(light.id) || null })}>Share my lightstick</button>
         <div className="acts" style={{ marginTop: 8 }}>
-          <button className="ghost" onClick={() => openLight(light, { mine: true })}>Find my lightstick</button>
+          <button className="ghost" onClick={() => openLight(light, { mine: true })}>View or edit my lightstick</button>
           <button className="ghost" onClick={() => { close(); map.current?.reset(); }}>Back to the world</button>
         </div>
         <span className="lbl">Save your link</span>
         <CopyLink link={lightLink(light.id)} aria="Your lightstick link" />
-        <p className="note" style={{ textAlign: 'left' }}>Open it on any device to find your lightstick again. To change your name, city or message later, use <b>Find my lightstick</b> on this device.</p>
+        <p className="note" style={{ textAlign: 'left' }}>Open it on any device to find your lightstick again. To change your name, city or message later, open <b>View or edit my lightstick</b> on this device.</p>
       </div>
     </>
   );

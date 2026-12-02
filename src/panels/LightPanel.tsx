@@ -33,6 +33,7 @@ export function LightPanel({ light, mine }: { light: LightPoint; mine?: boolean 
     store.report(d.id).then(() => toast('Thanks — a moderator will take a look.')).catch(() => toast('Could not send the report. Try again later.'));
     setReported(2);
   };
+  const canEdit = isMine && mineStore.all().some((x) => x.id === d.id && x.token);
   return (
     <>
       <SheetHead title={d.name || 'A BSB Army fan'} onClose={close} />
@@ -53,11 +54,13 @@ export function LightPanel({ light, mine }: { light: LightPoint; mine?: boolean 
         ) : null}
         <div className="acts">
           <button className="ghost" onClick={() => open({ kind: 'share', light: d })}>Share</button>
-          <button className="ghost" onClick={() => discover(d.id)}>Discover another light</button>
+          {canEdit
+            ? <button className="ghost" onClick={() => open({ kind: 'edit', id: d.id })}>Edit my lightstick</button>
+            : <button className="ghost" onClick={() => discover(d.id)}>Discover another light</button>}
         </div>
         <p style={{ margin: '14px 0 0', display: 'flex', justifyContent: 'space-between', gap: 12 }}>
           <button className="link" onClick={() => { close(); map.current?.reset(); }}>Back to the world</button>
-          {isMine && mineStore.all().some((x) => x.id === d.id && x.token) ? <button className="link" onClick={() => open({ kind: 'edit', id: d.id })}>Edit my lightstick</button> : null}
+          {canEdit ? <button className="link" onClick={() => discover(d.id)}>Discover another light</button> : null}
           {isMine ? null : <button className="link" disabled={reported === 2} onClick={report}>{reported === 0 ? 'Report' : reported === 1 ? 'Report this message?' : 'Reported'}</button>}
         </p>
       </div>
