@@ -3,7 +3,9 @@
   "private": true,
   "version": "2.0.0",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build && tsx scripts/prerender.tsx",
@@ -15,6 +17,7 @@
     "@vercel/og": "^0.6.8",
     "d3-geo": "^3.1.1",
     "mapbox-gl": "^3.9.0",
+    "maplibre-gl": "^5.6.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
