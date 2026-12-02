@@ -230,3 +230,8 @@ h1{text-transform:uppercase}
 .social-row{display:flex;gap:2px;margin-right:-8px}
 .social-row a{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;color:var(--ink2);transition:color .2s,background .2s}
 .social-row a:hover,.social-row a:focus-visible{color:var(--ink);background:rgba(146,169,207,.1)}
+/* MapLibre controls, styled like the Mapbox ones */
+.maplibregl-ctrl-bottom-right,.maplibregl-ctrl-bottom-left{bottom:calc(var(--safeB) + 0px)}
+.maplibregl-ctrl-attrib.maplibregl-compact{background:rgba(11,14,28,.6)!important;color:#92A9CF}
+.maplibregl-ctrl-attrib.maplibregl-compact a{color:#92A9CF}
+.maplibregl-ctrl-attrib-button{filter:invert(.75)}

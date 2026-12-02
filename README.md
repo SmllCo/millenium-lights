@@ -83,6 +83,18 @@ Optional bot check: put a Cloudflare Turnstile site key in `VITE_TURNSTILE_SITE_
    - `VITE_UMAMI_WEBSITE_ID`, optional (visit stats, see below)
 3. **Settings → Domains:** add `bsbarmy.com` and `www.bsbarmy.com`, and redirect www to `bsbarmy.com`. DNS, Search Console and Bing steps are in `SEO-GUIDE.md`.
 
+## Map engine: Mapbox or MapLibre
+The map can run on either engine; everything else (lights, clusters, colors, lighting modes, celebrations) is the same.
+
+| `VITE_MAP_PROVIDER` | Engine | Map data | Cost |
+|---|---|---|---|
+| `mapbox` (default) | Mapbox GL JS | Mapbox dark style (needs `VITE_MAPBOX_TOKEN`) | 50,000 free map loads a month, then billed per load |
+| `maplibre` | MapLibre GL JS (open source) | OpenFreeMap vector tiles (OpenStreetMap data) | Free, no key, no usage limits |
+
+Optional: `VITE_MAP_STYLE_URL` changes the MapLibre base style (default `https://tiles.openfreemap.org/styles/dark`; we recolor it anyway).
+
+**Trying MapLibre safely:** push this to a separate branch, set `VITE_MAP_PROVIDER=maplibre` for **Preview** only in Vercel → Settings → Environment Variables, and open the preview link Vercel gives you (preview sites are not indexed). Compare all five lighting modes and several zoom levels on a phone. To switch the live site, set the same variable for **Production** and redeploy; to go back, set it to `mapbox`.
+
 ## Milestone celebrations
 At 1,000 · 5,000 · 10,000 · 25,000 · 50,000 · 100,000 · 250,000 · 500,000 · 1,000,000 published lightsticks the site celebrates with the whole BSB Army.
 

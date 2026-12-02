@@ -1,4 +1,8 @@
-// The world: Mapbox GL JS globe that flattens to street level, recolored in the Millennium palette.
+// The world: a 3D globe that flattens to street level, recolored in the Millennium palette.
+// Two interchangeable engines (VITE_MAP_PROVIDER):
+//   'mapbox'   — Mapbox GL JS + Mapbox dark style (billed per map load above 50,000/month)
+//   'maplibre' — MapLibre GL JS (open source) + OpenFreeMap vector tiles (free, no key, no limits)
+// Everything else — lights, clusters, colors, lighting modes, flying — is shared.
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { BLUE, CONFIG, WHITE } from '../config';
 import { CENT, guessCountry } from '../lib/countries';
@@ -41,6 +45,7 @@ function padFor(sheet: boolean) {
   if (sheet) { if (isMobileWidth()) p.bottom = Math.round(innerHeight * .56); else p.right = 440; }
   return p;
 }
+const LIBRE = CONFIG.MAP_PROVIDER === 'maplibre';
 const rgba = (h: string, a: number) => { const [r, g, b] = hex(h); return `rgba(${r},${g},${b},${a})`; };
 
 export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) {
@@ -60,7 +65,13 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
     const boost = Math.min(1, Math.log10(cb.current.lights.length + 1) / 6);
     const val: Pal = { ...P, glowLine: rgba(P.glow, P.glowA * (1 + boost)), waterLabel: rgba(P.label, .7) };
     for (const [id, prop, key] of paint.current) { try { m.setPaintProperty(id, prop, val[key]); } catch { /* layer missing */ } }
-    try { m.setFog({ range: [1, 9], color: P.fog, 'high-color': P.high, 'horizon-blend': .07 + boost * .03, 'space-color': P.space, 'star-intensity': 0 }); } catch { /* ignore */ }
+    if (LIBRE) {
+      // MapLibre: atmosphere around the globe + the space color behind it
+      try { m.setSky({ 'sky-color': P.high, 'horizon-color': P.fog, 'fog-color': P.fog, 'sky-horizon-blend': .6, 'horizon-fog-blend': .6, 'fog-ground-blend': .7, 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, .8, 6, .6, 10, 0] }); } catch { /* ignore */ }
+      if (box.current) box.current.style.background = P.space;
+    } else {
+      try { m.setFog({ range: [1, 9], color: P.fog, 'high-color': P.high, 'horizon-blend': .07 + boost * .03, 'space-color': P.space, 'star-intensity': 0 }); } catch { /* ignore */ }
+    }
     try {
       m.setPaintProperty('ml-glow', 'circle-opacity', Math.min(1, .5 * P.gain * (1 + boost * .3)));
       m.setPaintProperty('ml-mid', 'circle-opacity', Math.min(1, .8 * P.gain));
@@ -70,11 +81,18 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
 
   function classifyStyle() {
     const m = map.current; paint.current = [];
-    const hide = /poi|transit|airport|ferry|aerialway|natural-point|road-exit|road-number-shield|golf|ski|path-pedestrian-label|building-number|block-number|landuse-label/;
+    // Mapbox Streets and OpenMapTiles (OpenFreeMap) layer names are both recognized.
+    const hide = /poi|transit|airport|aerodrome|ferry|aerialway|natural-point|road-exit|road-number-shield|road_shield|highway-shield|shield|oneway|golf|ski|path-pedestrian-label|building-number|block-number|housenumber|landuse-label|mountain_peak|railway|rail/;
     for (const l of m.getStyle().layers) {
       if (l.id.startsWith('ml-')) continue;
       const sl = l['source-layer'] || '', id = l.id;
       if (hide.test(id)) { m.setLayoutProperty(id, 'visibility', 'none'); continue; }
+      // MapLibre/OpenFreeMap: a clean map like before — no roads, railways, airports or land-use patches
+      if (LIBRE && (/^(transportation|transportation_name|aeroway|landuse|landcover|park)$/.test(sl) || /highway|road|bridge|tunnel|aeroway|landuse|landcover|park|wood|grass|ice|sand/.test(id))) {
+        m.setLayoutProperty(id, 'visibility', 'none'); continue;
+      }
+      if (LIBRE && l.type === 'line' && (sl === 'boundary' || /boundary/.test(id))) dropMaritime(m, id);
+      if (LIBRE && (sl === 'waterway' || /waterway|river/.test(id))) { try { m.setLayerZoomRange(id, Math.max(8, l.minzoom || 0), l.maxzoom ?? 24); } catch { /* ignore */ } }
       if (l.type === 'background') paint.current.push([id, 'background-color', 'land']);
       else if (l.type === 'fill') {
         if (sl === 'water' || /water/.test(id)) paint.current.push([id, 'fill-color', 'water']);
@@ -84,17 +102,70 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
         try { m.setPaintProperty(id, 'fill-outline-color', 'rgba(0,0,0,0)'); } catch { /* ignore */ }
       } else if (l.type === 'fill-extrusion') paint.current.push([id, 'fill-extrusion-color', 'building']);
       else if (l.type === 'line') {
-        if (sl === 'admin' || /admin/.test(id)) paint.current.push([id, 'line-color', /-bg/.test(id) ? 'glowLine' : /admin-0|country/.test(id) ? 'admin0' : 'admin1']);
+        if (sl === 'admin' || sl === 'boundary' || /admin|boundary/.test(id)) paint.current.push([id, 'line-color', /-bg/.test(id) ? 'glowLine' : /admin-0|country|_2\b|level.?2|disputed/.test(id) ? 'admin0' : 'admin1']);
         else if (sl === 'waterway' || /waterway|water/.test(id)) paint.current.push([id, 'line-color', 'water']);
-        else if (/motorway|trunk|primary/.test(id)) paint.current.push([id, 'line-color', 'roadMajor']);
+        else if (/motorway|trunk|primary|major/.test(id)) paint.current.push([id, 'line-color', 'roadMajor']);
         else paint.current.push([id, 'line-color', 'road']);
       } else if (l.type === 'symbol') {
         try { m.setPaintProperty(id, 'icon-opacity', 0); } catch { /* ignore */ }
-        const major = /country|continent|state|settlement-major|settlement-label|place-city/.test(id);
+        if (LIBRE) tameLabel(m, l, sl);
+        const major = /country|continent|state|settlement-major|settlement-label|place-city|place_city|city/.test(id);
         paint.current.push([id, 'text-color', /water|marine/.test(id) ? 'waterLabel' : major ? 'labelMajor' : 'label']);
         paint.current.push([id, 'text-halo-color', 'halo']);
       } else if (l.type === 'hillshade') m.setLayoutProperty(id, 'visibility', 'none');
     }
+  }
+
+  /** OpenFreeMap: hide borders drawn at sea (territorial waters around coasts and islands) and keep
+   *  state/province borders for when you zoom in; country borders on land stay as they are. */
+  function dropMaritime(m: any, id: string) {
+    const LEG = ['==', '!=', '<', '<=', '>', '>=', 'in', '!in'];
+    // style filters come in two syntaxes (old "legacy" and newer expressions) that can't be mixed
+    const legacy = (f: any): boolean => Array.isArray(f) && (
+      ['all', 'any', 'none'].includes(f[0]) ? f.slice(1).some(legacy) : f[0] === '!has' || (LEG.includes(f[0]) && typeof f[1] === 'string'));
+    try {
+      const f = m.getFilter(id);
+      const notSea = legacy(f) ? ['!=', 'maritime', 1] : ['!=', ['get', 'maritime'], 1];
+      m.setFilter(id, f ? ['all', f, notSea] : notSea);
+    } catch { /* keep the layer as it is */ }
+    // state/province borders (admin level 3 and up) fade in only from zoom 5–6.5; country borders always show
+    try {
+      m.setPaintProperty(id, 'line-opacity', ['interpolate', ['linear'], ['zoom'],
+        5, ['case', ['<=', ['to-number', ['get', 'admin_level'], 2], 2], 1, 0],
+        6.5, 1]);
+    } catch { /* ignore */ }
+  }
+
+  /**
+   * OpenFreeMap labels: English names only, and fewer of them when zoomed out — like the Mapbox look:
+   * continents on the globe, countries from zoom 3, cities from 4.5, states/provinces and small places only up close.
+   */
+  function tameLabel(m: any, l: any, sl: string) {
+    const id = l.id;
+    const en = ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name:latin'], ['get', 'name']];
+    try { if (m.getLayoutProperty(id, 'text-field') !== undefined) m.setLayoutProperty(id, 'text-field', en); } catch { /* not a text layer */ }
+    // only ever raise the zoom at which a label appears; keep the style's own upper limit
+    const from = (z: number) => { try { m.setLayerZoomRange(id, Math.max(z, l.minzoom || 0), l.maxzoom ?? 24); } catch { /* ignore */ } };
+    if (sl === 'place' || /place/.test(id)) {
+      if (/continent/.test(id)) m.setLayoutProperty(id, 'visibility', 'none');          // drawn by us instead
+      else if (/country/.test(id)) from(3);
+      else if (/state|province/.test(id)) from(6);
+      else if (/capital|city/.test(id)) from(4.5);
+      else from(8);                                                                        // towns, villages, suburbs…
+    } else if (sl === 'transportation_name' || /road|highway|street/.test(id)) from(11);
+  }
+
+  /** Continent names on the globe (OpenFreeMap has none at this zoom). Same spaced capitals as before. */
+  function addContinentLabels() {
+    const m = map.current;
+    const C: [string, number, number][] = [['North America', -100, 46], ['South America', -60, -14], ['Europe', 16, 53], ['Africa', 19, 6], ['Asia', 92, 46], ['Oceania', 135, -24]];
+    m.addSource('ml-continents', { type: 'geojson', data: { type: 'FeatureCollection', features: C.map(([n, x, y]) => ({ type: 'Feature', properties: { n }, geometry: { type: 'Point', coordinates: [x, y] } })) } });
+    m.addLayer({
+      id: 'ml-continent', type: 'symbol', source: 'ml-continents', maxzoom: 3,
+      layout: { 'text-field': ['get', 'n'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-transform': 'uppercase', 'text-letter-spacing': .12, 'text-max-width': 8 },
+      paint: { 'text-color': '#D5E3F8', 'text-halo-color': '#0B0E1C', 'text-halo-width': 1.2, 'text-opacity': .85 },
+    });
+    paint.current.push(['ml-continent', 'text-color', 'labelMajor'], ['ml-continent', 'text-halo-color', 'halo']);
   }
 
   function addLightLayers() {
@@ -113,6 +184,12 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
     m.on('mouseleave', 'ml-glow', () => { m.getCanvas().style.cursor = ''; });
   }
 
+  /** Mapbox cluster methods take a callback; MapLibre's return a promise. Supports both. */
+  const call = <T,>(fn: (...a: any[]) => any, ...args: any[]) => new Promise<T>((res, rej) => {
+    const r = fn(...args, (e: any, v: T) => (e ? rej(e) : res(v)));
+    if (r && typeof r.then === 'function') r.then(res, rej);
+  });
+
   function tapAt(pt: { x: number; y: number }) {
     const m = map.current, r = isMobileWidth() ? 20 : 14;
     const fs = m.queryRenderedFeatures([[pt.x - r, pt.y - r], [pt.x + r, pt.y + r]], { layers: ['ml-glow'] });
@@ -121,11 +198,13 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
     const f = near[0][1], src = m.getSource('ml-lights');
     if (f.properties.cluster) {
       const cid = f.properties.cluster_id, n = f.properties.point_count, ll = f.geometry.coordinates;
-      src.getClusterLeaves(cid, 60, 0, (err: any, leaves: any[]) => {
-        if (err || !leaves) return;
+      call<any[]>(src.getClusterLeaves.bind(src), cid, 60, 0).then((leaves) => {
+        if (!leaves) return;
         const ids = leaves.map((x) => x.properties.id);
-        src.getClusterExpansionZoom(cid, (e2: any, z: number) => cb.current.onTapGroup(ids, n, ll, e2 ? m.getZoom() + 2 : Math.min(16, z + .5)));
-      });
+        call<number>(src.getClusterExpansionZoom.bind(src), cid)
+          .then((z) => cb.current.onTapGroup(ids, n, ll, Math.min(16, z + .5)))
+          .catch(() => cb.current.onTapGroup(ids, n, ll, m.getZoom() + 2));
+      }).catch(() => { /* cluster changed meanwhile */ });
     } else {
       const close = near.filter((x: any) => !x[1].properties.cluster && x[0] < 8);
       if (close.length > 1) { const ids = near.filter((x: any) => !x[1].properties.cluster).map((x: any) => x[1].properties.id); cb.current.onTapGroup(ids, ids.length, f.geometry.coordinates, m.getZoom() + 1.5); }
@@ -133,34 +212,40 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
     }
   }
 
-  // create the map once (Mapbox is loaded on demand so the page text and buttons appear first)
+  // create the map once (the map engine is loaded on demand so the page text and buttons appear first)
   useEffect(() => {
     let cancelled = false;
-    if (!CONFIG.MAPBOX_TOKEN) { cb.current.onNote('Add your Mapbox access token (VITE_MAPBOX_TOKEN) to show the world map.'); return; }
+    if (!LIBRE && !CONFIG.MAPBOX_TOKEN) { cb.current.onNote('Add your Mapbox access token (VITE_MAPBOX_TOKEN) to show the world map.'); return; }
     (async () => {
-      let mapboxgl: any;
+      let gl: any;
       try {
-        await import('mapbox-gl/dist/mapbox-gl.css');
-        mapboxgl = (await import('mapbox-gl')).default;
+        if (LIBRE) { await import('maplibre-gl/dist/maplibre-gl.css'); gl = (await import('maplibre-gl')).default; }
+        else { await import('mapbox-gl/dist/mapbox-gl.css'); gl = (await import('mapbox-gl')).default; }
       } catch { cb.current.onNote('The map could not load. Check your connection and refresh.'); return; }
       if (cancelled || !box.current) return;
       const g = guessCountry(), c = CENT[g] || [10, 25];
-      mapboxgl.accessToken = CONFIG.MAPBOX_TOKEN;
-      const m = new mapboxgl.Map({
-        container: box.current, accessToken: CONFIG.MAPBOX_TOKEN, style: 'mapbox://styles/mapbox/dark-v11', projection: 'globe',
-        center: [c[0], Math.max(-15, Math.min(35, c[1]))], zoom: homeZoom(), minZoom: .6, maxZoom: 18,
-        attributionControl: false, logoPosition: 'bottom-left', dragRotate: false, pitchWithRotate: false, touchPitch: false, renderWorldCopies: false, padding: basePad(),
-      });
+      const common = {
+        container: box.current, center: [c[0], Math.max(-15, Math.min(35, c[1]))], zoom: homeZoom(), minZoom: .6, maxZoom: 18,
+        attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false, renderWorldCopies: false,
+      };
+      let m: any;
+      if (LIBRE) {
+        m = new gl.Map({ ...common, style: CONFIG.MAP_STYLE_URL });
+      } else {
+        gl.accessToken = CONFIG.MAPBOX_TOKEN;
+        m = new gl.Map({ ...common, accessToken: CONFIG.MAPBOX_TOKEN, style: 'mapbox://styles/mapbox/dark-v11', projection: 'globe', logoPosition: 'bottom-left', padding: basePad() });
+      }
       map.current = m;
       m.touchZoomRotate.disableRotation();
-      m.addControl(new mapboxgl.AttributionControl({ compact: true }), 'bottom-right');
+      m.addControl(new gl.AttributionControl({ compact: true }), 'bottom-right');
       m.on('style.load', () => {
-        classifyStyle(); addLightLayers(); ready.current = true;
+        if (LIBRE) { try { m.setProjection({ type: 'globe' }); } catch { /* older MapLibre: flat map */ } m.setPadding(basePad()); }
+        classifyStyle(); if (LIBRE) addContinentLabels(); addLightLayers(); ready.current = true;
         pal.current = MPAL[cb.current.mode]; paintMap(pal.current);
       });
       m.on('click', (e: any) => tapAt(e.point));
       m.on('movestart', (e: any) => { if (e.originalEvent) cb.current.onMove(); });
-      marker.current = new mapboxgl.Marker({ element: hl.current, anchor: 'center' });
+      marker.current = new gl.Marker({ element: hl.current, anchor: 'center' });
     })();
     const onResize = () => { const m = map.current; if (m) { m.resize(); if (!cb.current.sheetOpen) m.setPadding(basePad()); } };
     addEventListener('resize', onResize);
