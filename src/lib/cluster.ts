@@ -31,6 +31,7 @@ const yLat = (y: number) => (360 * Math.atan(Math.exp((180 - y * 360) * Math.PI 
 
 export class LightClusters {
   private levels: Node[][] = [];
+  private solo = new Map<string, number>();   // light id → first level where it is shown on its own
   constructor(private radius = 22, readonly maxZoom = 10, private extent = 512) {}
 
   load(points: ClusterInput[]) {
@@ -39,6 +40,10 @@ export class LightClusters {
     levels[this.maxZoom + 1] = raw;
     for (let z = this.maxZoom; z >= 0; z--) levels[z] = this.cluster(levels[z + 1], z);
     this.levels = levels;
+    // once a light is on its own it stays on its own at every closer level, so the lowest one is enough
+    const solo = new Map<string, number>();
+    for (let z = 0; z <= this.maxZoom + 1; z++) for (const d of levels[z]) if (d.n === 1 && d.id && !solo.has(d.id)) solo.set(d.id, z);
+    this.solo = solo;
     return this;
   }
 
@@ -83,6 +88,9 @@ export class LightClusters {
       })),
     };
   }
+
+  /** The first level at which a light is shown on its own (not inside a cluster). */
+  soloLevel(id: string): number { return this.solo.get(id) ?? this.maxZoom + 1; }
 
   /** The ids of the lights inside a cluster (up to limit). */
   leaves(clusterId: number, limit = Infinity): string[] {

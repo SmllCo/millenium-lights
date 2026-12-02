@@ -22,6 +22,8 @@ export type MapApi = {
   /** Screen position of a point, or null when it is off screen or on the far side of the globe. */
   project(lon: number, lat: number): [number, number] | null;
   isReady(): boolean;
+  /** The map zoom at which this light is no longer inside a cluster. */
+  soloZoom(L: { id: string; lon: number; lat: number }): number;
 };
 type Props = {
   lights: LightPoint[];
@@ -337,6 +339,7 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
     zoomIn() { map.current?.zoomIn({ duration: reducedMotion() ? 0 : 400 }); },
     zoomOut() { map.current?.zoomOut({ duration: reducedMotion() ? 0 : 400 }); },
     zoom() { return map.current ? map.current.getZoom() : 0; },
+    soloZoom(L) { return mapZoomFor(clusters.current.soloLevel(L.id) + .3, shownAt(L)[1]); },
     focusPoint(sheet) { const p = padFor(sheet); return [p.left + (innerWidth - p.left - p.right) / 2, p.top + (innerHeight - p.top - p.bottom) / 2]; },
     ease(sheet) { map.current?.easeTo({ padding: padFor(sheet), duration: reducedMotion() ? 0 : 500 }); },
     isReady() { return !!map.current && ready.current && map.current.loaded(); },

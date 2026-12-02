@@ -64,7 +64,8 @@ export default function App({ initialPath = '/' }: { initialPath?: string }) {
   const openLight: Ctx['openLight'] = useCallback((L, opts = {}) => {
     setSelected(L);
     show({ kind: 'light', light: L, mine: opts.mine });
-    if (opts.fly !== false) { const [lon, lat] = shownAt(L); map.current?.flyTo(lon, lat, Math.max(map.current.zoom(), 9), true); }
+    // fly close enough that this light is on its own, not hidden inside a cluster (e.g. 42 lights in Quito)
+    if (opts.fly !== false && map.current) { const [lon, lat] = shownAt(L); map.current.flyTo(lon, lat, Math.min(15, Math.max(map.current.zoom(), 9, map.current.soloZoom(L))), true); }
   }, [show]);
 
   const discover = useCallback((exclude?: string) => {
