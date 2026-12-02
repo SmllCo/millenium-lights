@@ -71,7 +71,8 @@ export function ContactPanel() {
           <input ref={refs.name} className="in" id="cName" maxLength={80} autoComplete="name" required value={v.name} onChange={f('name')} aria-describedby="ceName" />
           <div className="err" id="ceName">{err.name}</div>
           <label className="lbl" htmlFor="cEmail">Email address</label>
-          <input ref={refs.email} className="in" id="cEmail" type="email" maxLength={254} autoComplete="email" inputMode="email" required value={v.email} onChange={f('email')} aria-describedby="ceEmail" />
+          <input ref={refs.email} className="in" id="cEmail" type="email" maxLength={254} autoComplete="email" inputMode="email" required value={v.email} onChange={f('email')} aria-describedby="cEmailHint ceEmail" />
+          <p className="meta" id="cEmailHint" style={{ margin: '6px 0 0', fontSize: 13 }}>We’ll reply from <b>contact@bsbarmy.com</b>. Our reply may land in your spam or junk folder, so please check there too.</p>
           <div className="err" id="ceEmail">{err.email}</div>
           <label className="lbl" htmlFor="cMsg">Message</label>
           <textarea ref={refs.message} className="in" id="cMsg" maxLength={4000} required value={v.message} onChange={f('message')} aria-describedby="ceMsg" />

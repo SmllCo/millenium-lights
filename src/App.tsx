@@ -225,7 +225,7 @@ export default function App({ initialPath = '/' }: { initialPath?: string }) {
           <button className="stats" aria-label={`${lights.length} lightsticks lit, ${countries} countries represented. Show details.`} onClick={() => show({ kind: 'stats' })}>
             <b>{fmt(lights.length)}</b> lightsticks lit · <b>{fmt(countries)}</b> countries represented
           </button>
-          <p className="foot">A worldwide celebration of the Backstreet Boys.</p>
+          <p className="foot">A worldwide fan celebration of the Backstreet Boys · Unofficial, made by fans for fans.</p>
         </footer>
       </main>
 
