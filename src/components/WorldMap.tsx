@@ -91,6 +91,7 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
       if (LIBRE && (/^(transportation|transportation_name|aeroway|landuse|landcover|park)$/.test(sl) || /highway|road|bridge|tunnel|aeroway|landuse|landcover|park|wood|grass|ice|sand/.test(id))) {
         m.setLayoutProperty(id, 'visibility', 'none'); continue;
       }
+      if (LIBRE && l.type === 'line' && (sl === 'boundary' || /boundary/.test(id))) dropMaritime(m, id);
       if (LIBRE && (sl === 'waterway' || /waterway|river/.test(id))) { try { m.setLayerZoomRange(id, Math.max(8, l.minzoom || 0), l.maxzoom ?? 24); } catch { /* ignore */ } }
       if (l.type === 'background') paint.current.push([id, 'background-color', 'land']);
       else if (l.type === 'fill') {
@@ -113,6 +114,19 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
         paint.current.push([id, 'text-halo-color', 'halo']);
       } else if (l.type === 'hillshade') m.setLayoutProperty(id, 'visibility', 'none');
     }
+  }
+
+  /** OpenFreeMap: hide borders drawn at sea (territorial waters around coasts and islands); keep land borders. */
+  function dropMaritime(m: any, id: string) {
+    const LEG = ['==', '!=', '<', '<=', '>', '>=', 'in', '!in'];
+    // style filters come in two syntaxes (old "legacy" and newer expressions) that can't be mixed
+    const legacy = (f: any): boolean => Array.isArray(f) && (
+      ['all', 'any', 'none'].includes(f[0]) ? f.slice(1).some(legacy) : f[0] === '!has' || (LEG.includes(f[0]) && typeof f[1] === 'string'));
+    try {
+      const f = m.getFilter(id);
+      const notSea = legacy(f) ? ['!=', 'maritime', 1] : ['!=', ['get', 'maritime'], 1];
+      m.setFilter(id, f ? ['all', f, notSea] : notSea);
+    } catch { /* keep the layer as it is */ }
   }
 
   /**
