@@ -137,7 +137,7 @@ export const store = {
     if (!d || d.th !== (await sha(token))) return 'not_found';
     if (a.some((x) => x.id !== id && String(x.msg).toLowerCase() === f.msg.toLowerCase())) return 'duplicate';
     const status = needsReview(f.msg + ' ' + f.name + ' ' + f.city) ? 'pending' : d.status;
-    Object.assign(d, { name: f.name, city: f.city, msg: f.msg, lon: +f.lon.toFixed(3), lat: +f.lat.toFixed(3), status });
+    Object.assign(d, { name: f.name, city: f.city, msg: f.msg, lon: +f.lon.toFixed(4), lat: +f.lat.toFixed(4), status });
     LS.set('ml_local', a); return status;
   },
   async report(id: string) {

@@ -98,7 +98,7 @@ function LightForm() {
     if (hit === 'none') { setBusy(false); setErr({ city: `We couldn’t find “${city}” in ${cname(draft.country)}. Check the spelling or choose a nearby city.` }); refs.city.current?.focus(); return; }
     if (hit !== 'error') { city = hit.name; [lon, lat] = placeInCity(hit.lon, hit.lat, id); }
     else { track('city-search-down'); setBusy(false); setErr({ city: 'We couldn’t look up your city just now. Please try again in a minute — or pick it from the suggestions.' }); refs.city.current?.focus(); return; }
-    const doc = { id, color: draft.color, name: name.slice(0, 40), country: draft.country, city: city.slice(0, 60), since, msg: msg.slice(0, 500), at: Date.now(), lon: +lon.toFixed(3), lat: +lat.toFixed(3) };
+    const doc = { id, color: draft.color, name: name.slice(0, 40), country: draft.country, city: city.slice(0, 60), since, msg: msg.slice(0, 500), at: Date.now(), lon: +lon.toFixed(4), lat: +lat.toFixed(4) };
     let status: string;
     try { status = await store.light(doc, token, deviceId(), bot.current?.token() || ''); }
     catch { setBusy(false); bot.current?.reset(); setErr({ all: 'Your lightstick could not be saved. Please try again.' }); return; }

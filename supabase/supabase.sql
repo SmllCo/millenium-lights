@@ -139,7 +139,7 @@ begin
 
   insert into lights (id, color, name, country, city, since, msg, lon, lat, status, token_hash, ip_hash, device_hash)
   values (p_id, p_color, v_name, p_country, v_city, p_since, v_msg,
-          round(p_lon::numeric, 3), round(p_lat::numeric, 3), v_status, encode(digest(p_token, 'sha256'), 'hex'), p_ip_hash, p_device_hash);
+          round(p_lon::numeric, 4), round(p_lat::numeric, 4), v_status, encode(digest(p_token, 'sha256'), 'hex'), p_ip_hash, p_device_hash);
   return v_status;
 end $$;
 
@@ -390,7 +390,7 @@ begin
     then 'pending' else r.status end;
 
   update lights set name = v_name, city = v_city, msg = v_msg,
-                    lon = round(p_lon::numeric, 3), lat = round(p_lat::numeric, 3),
+                    lon = round(p_lon::numeric, 4), lat = round(p_lat::numeric, 4),
                     status = v_status, edited_at = now(), edits = edits + 1
   where id = p_id;
   return v_status;   -- 'published' | 'pending'

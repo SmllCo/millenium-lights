@@ -6,9 +6,10 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { BLUE, CONFIG, WHITE } from '../config';
 import { CENT, guessCountry } from '../lib/countries';
+import { LightClusters, pickLevel } from '../lib/cluster';
 import { MPAL, ModeName, Pal, hex, mixPal } from '../lib/palette';
 import type { LightPoint } from '../lib/store';
-import { isMobileWidth, reducedMotion } from '../lib/util';
+import { isMobileWidth, reducedMotion, shownAt } from '../lib/util';
 
 export type MapApi = {
   flyTo(lon: number, lat: number, zoom: number, sheet?: boolean, done?: () => void): void;
@@ -58,6 +59,19 @@ const LOOK = {
   clusterMax: 2.4,     // a big cluster is at most 2.4x the size of a single light (was 2.8x)
   clusterGrowth: .25,  // how fast clusters grow with their number of lights (log scale)
 };
+/** Clusters up to this level; above it every light is shown on its own. */
+const CLUSTER_MAX = 10;
+/**
+ * The zoom used to pick the clustering level. On MapLibre's globe the map zoom changes when the centre moves
+ * north or south (the globe keeps its size), which used to regroup every cluster during a simple drag.
+ * Undoing that correction gives a number that only changes when the visitor really zooms. It's referred to
+ * 35° (between Mexico, Europe and South America) so clusters keep roughly the size they had.
+ * Mapbox's globe doesn't do this, so there the map zoom is used as is.
+ */
+const REF_LAT = 35;
+const latFactor = (lat: number) => Math.log2(Math.cos((REF_LAT * Math.PI) / 180) / Math.max(.05, Math.cos((lat * Math.PI) / 180)));
+const levelZoom = (zoom: number, lat: number) => (LIBRE ? zoom + latFactor(lat) : zoom);
+const mapZoomFor = (lvlZoom: number, lat: number) => (LIBRE ? lvlZoom - latFactor(lat) : lvlZoom);
 const rgba = (h: string, a: number) => { const [r, g, b] = hex(h); return `rgba(${r},${g},${b},${a})`; };
 
 export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) {
@@ -67,12 +81,14 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
   const marker = useRef<any>(null);
   const ready = useRef(false);
   const pendingFly = useRef<null | (() => void)>(null);
+  const clusters = useRef(new LightClusters(LOOK.clusterRadius, CLUSTER_MAX));
+  const loadClusters = (ls: LightPoint[]) => clusters.current.load(ls.map((L) => { const [lon, lat] = shownAt(L); return { id: L.id, lon, lat, color: L.color }; }));
+  const level = useRef(-1);   // the clustering level on screen
   const api = useRef<MapApi | null>(null);
   const paint = useRef<[string, string, string][]>([]);
   const pal = useRef<Pal | null>(null);
   const cb = useRef(props); cb.current = props;
 
-  const fc = (ls: LightPoint[]) => ({ type: 'FeatureCollection', features: ls.map((L) => ({ type: 'Feature', properties: { id: L.id, c: L.color === 'white' ? 'w' : 'b' }, geometry: { type: 'Point', coordinates: [L.lon, L.lat] } })) });
 
   function paintMap(P: Pal) {
     const m = map.current; if (!ready.current || !m) return;
@@ -192,7 +208,10 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
 
   function addLightLayers() {
     const m = map.current;
-    m.addSource('ml-lights', { type: 'geojson', data: fc(cb.current.lights), cluster: true, clusterRadius: LOOK.clusterRadius, clusterMaxZoom: 10, clusterProperties: { w: ['+', ['case', ['==', ['get', 'c'], 'w'], 1, 0]] } });
+    loadClusters(cb.current.lights);
+    level.current = pickLevel(-1, levelZoom(m.getZoom(), m.getCenter().lat));
+    m.addSource('ml-lights', { type: 'geojson', data: clusters.current.features(level.current) });
+    m.on('move', () => showLevel());
     const F = ['case', ['has', 'point_count'], ['min', LOOK.clusterMax, ['+', 1, ['*', LOOK.clusterGrowth, ['ln', ['get', 'point_count']]]]], 1];
     const white = ['case', ['has', 'point_count'], ['>', ['*', 2, ['get', 'w']], ['get', 'point_count']], ['==', ['get', 'c'], 'w']];
     const colr = ['case', white, '#e9f3ff', BLUE];
@@ -206,27 +225,27 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
     m.on('mouseleave', 'ml-glow', () => { m.getCanvas().style.cursor = ''; });
   }
 
-  /** Mapbox cluster methods take a callback; MapLibre's return a promise. Supports both. */
-  const call = <T,>(fn: (...a: any[]) => any, ...args: any[]) => new Promise<T>((res, rej) => {
-    const r = fn(...args, (e: any, v: T) => (e ? rej(e) : res(v)));
-    if (r && typeof r.then === 'function') r.then(res, rej);
-  });
+  /** Shows the clustering level that fits the current zoom; with force, re-sends it (lights changed). */
+  function showLevel(force = false) {
+    const m = map.current; if (!m) return;
+    const L = pickLevel(level.current, levelZoom(m.getZoom(), m.getCenter().lat));
+    if (L === level.current && !force) return;
+    level.current = L;
+    m.getSource('ml-lights')?.setData(clusters.current.features(L));
+  }
+
 
   function tapAt(pt: { x: number; y: number }) {
     const m = map.current, r = isMobileWidth() ? 20 : 14;
     const fs = m.queryRenderedFeatures([[pt.x - r, pt.y - r], [pt.x + r, pt.y + r]], { layers: ['ml-glow'] });
     if (!fs.length) return cb.current.onTapEmpty();
     const near = fs.map((f: any) => { const p = m.project(f.geometry.coordinates); return [Math.hypot(p.x - pt.x, p.y - pt.y), f] as [number, any]; }).sort((a: any, b: any) => a[0] - b[0]);
-    const f = near[0][1], src = m.getSource('ml-lights');
+    const f = near[0][1];
     if (f.properties.cluster) {
       const cid = f.properties.cluster_id, n = f.properties.point_count, ll = f.geometry.coordinates;
-      call<any[]>(src.getClusterLeaves.bind(src), cid, 60, 0).then((leaves) => {
-        if (!leaves) return;
-        const ids = leaves.map((x) => x.properties.id);
-        call<number>(src.getClusterExpansionZoom.bind(src), cid)
-          .then((z) => cb.current.onTapGroup(ids, n, ll, Math.min(16, z + .5)))
-          .catch(() => cb.current.onTapGroup(ids, n, ll, m.getZoom() + 2));
-      }).catch(() => { /* cluster changed meanwhile */ });
+      const ids = clusters.current.leaves(cid, 60);
+      const z = mapZoomFor(clusters.current.expansionZoom(cid) + .5, ll[1]);   // a bit past the split, in map zoom
+      cb.current.onTapGroup(ids, n, ll, Math.min(16, Math.max(z, m.getZoom() + .5)));
     } else {
       const close = near.filter((x: any) => !x[1].properties.cluster && x[0] < 8);
       if (close.length > 1) { const ids = near.filter((x: any) => !x[1].properties.cluster).map((x: any) => x[1].properties.id); cb.current.onTapGroup(ids, ids.length, f.geometry.coordinates, m.getZoom() + 1.5); }
@@ -269,7 +288,7 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
         pal.current = MPAL[cb.current.mode]; paintMap(pal.current);
         const fly = pendingFly.current; pendingFly.current = null; if (fly) requestAnimationFrame(() => fly());
         const L = cb.current.selected;   // a light opened before the map was ready gets its highlight now
-        if (L && marker.current && hl.current) { hl.current.style.setProperty('--c', L.color === 'white' ? WHITE : BLUE); hl.current.style.display = 'block'; marker.current.setLngLat([L.lon, L.lat]).addTo(m); }
+        if (L && marker.current && hl.current) { hl.current.style.setProperty('--c', L.color === 'white' ? WHITE : BLUE); hl.current.style.display = 'block'; marker.current.setLngLat(shownAt(L)).addTo(m); }
       });
       m.on('click', (e: any) => tapAt(e.point));
       m.on('movestart', (e: any) => { if (e.originalEvent) cb.current.onMove(); });
@@ -283,7 +302,7 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
   // lights changed
   useEffect(() => {
     const m = map.current; if (!ready.current || !m) return;
-    m.getSource('ml-lights')?.setData(fc(props.lights));
+    loadClusters(props.lights); showLevel(true);
     if (pal.current) paintMap(pal.current);
   }, [props.lights]);
 
@@ -300,7 +319,7 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
   useEffect(() => {
     const mk = marker.current, L = props.selected;
     if (!mk || !map.current) return;
-    if (L) { hl.current!.style.setProperty('--c', L.color === 'white' ? WHITE : BLUE); hl.current!.style.display = 'block'; mk.setLngLat([L.lon, L.lat]).addTo(map.current); }
+    if (L) { hl.current!.style.setProperty('--c', L.color === 'white' ? WHITE : BLUE); hl.current!.style.display = 'block'; mk.setLngLat(shownAt(L)).addTo(map.current); }
     else mk.remove();
   }, [props.selected]);
 

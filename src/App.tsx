@@ -10,7 +10,7 @@ import { Toast } from './components/Toast';
 import { MapApi, WorldMap } from './components/WorldMap';
 import { MilestoneWave } from './components/MilestoneWave';
 import { achieved, dueCelebration, Due, markSeen, milestoneFor, milestoneFromUrl, refreshMilestones, seen } from './lib/milestones';
-import { fmt, LS, reducedMotion } from './lib/util';
+import { fmt, LS, reducedMotion, shownAt } from './lib/util';
 import { Mode, resolveMode } from './lib/palette';
 import { lightIdFromUrl, syncRoute } from './lib/route';
 import { DET, LightPoint, mine, store } from './lib/store';
@@ -64,7 +64,7 @@ export default function App({ initialPath = '/' }: { initialPath?: string }) {
   const openLight: Ctx['openLight'] = useCallback((L, opts = {}) => {
     setSelected(L);
     show({ kind: 'light', light: L, mine: opts.mine });
-    if (opts.fly !== false) map.current?.flyTo(L.lon, L.lat, Math.max(map.current.zoom(), 9), true);
+    if (opts.fly !== false) { const [lon, lat] = shownAt(L); map.current?.flyTo(lon, lat, Math.max(map.current.zoom(), 9), true); }
   }, [show]);
 
   const discover = useCallback((exclude?: string) => {

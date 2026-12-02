@@ -15,3 +15,17 @@ export async function sha(s: string) {
 export const dateStr = (t: number) => { try { return new Date(t).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' }); } catch { return ''; } };
 export function loadScript(src: string) { return new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
 export const isMobileWidth = () => isBrowser && innerWidth < 760;
+
+/**
+ * Where a light is drawn. Until Dec 2026 coordinates were stored rounded to 0.001° (about 110 m), so in busy
+ * cities (Mexico City, Lima…) those lights lined up on a visible grid and some sat exactly on top of each other.
+ * Those older lights are drawn at their own fixed spot inside their 0.001° square, picked from their id:
+ * display only, the same on every device and visit, never more than ~55 m from the stored position.
+ * Newer lights are stored with 4 decimals (~11 m) and are drawn exactly where they are.
+ */
+const onOldGrid = (v: number) => Math.abs(v * 1000 - Math.round(v * 1000)) < 1e-6;
+export function shownAt(L: { id: string; lon: number; lat: number }): [number, number] {
+  if (!onOldGrid(L.lon) || !onOldGrid(L.lat)) return [L.lon, L.lat];
+  const r = rng(hash(L.id + 's'));
+  return [L.lon + (r() - .5) * .001, L.lat + (r() - .5) * .001];
+}
