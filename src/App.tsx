@@ -235,10 +235,15 @@ export default function App({ initialPath = '/' }: { initialPath?: string }) {
           <button className="stats" aria-label={`${lights.length} lightsticks lit, ${countries} countries represented. Show details.`} onClick={() => show({ kind: 'stats' })}>
             <b>{fmt(lights.length)}</b> lightsticks lit · <b>{fmt(countries)}</b> countries represented
           </button>
-          <p className="foot">A worldwide fan celebration of the Backstreet Boys · Unofficial, made by fans for fans.</p>
-          {CONFIG.MAP_PROVIDER === 'maplibre' ? (
+          <p className="foot">A worldwide fan celebration of the Backstreet Boys.</p>
+          {CONFIG.MAP_PROVIDER === 'maplibre' ? (<>
+            {/* Map credits (OpenStreetMap licence): full line in the corner on wide screens, behind an "i" button on smaller ones */}
             <p className="credits">Map <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> · Data <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></p>
-          ) : null}
+            <details className="credits-m">
+              <summary aria-label="Map credits">i</summary>
+              <p>Map <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> · Data <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></p>
+            </details>
+          </>) : null}
         </footer>
       </main>
 
