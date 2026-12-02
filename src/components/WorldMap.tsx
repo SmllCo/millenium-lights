@@ -142,7 +142,15 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
    */
   function tameLabel(m: any, l: any, sl: string) {
     const id = l.id;
-    const en = ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name:latin'], ['get', 'name']];
+    const raw = ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name:latin'], ['get', 'name']];
+    // "Valladolid City" → "Valladolid", "Murcia City" → "Murcia"; names where "City" belongs stay whole
+    const KEEP = ['Mexico City', 'Guatemala City', 'Panama City', 'Kuwait City', 'Vatican City', 'Ho Chi Minh City', 'Quezon City',
+      'Salt Lake City', 'Oklahoma City', 'Kansas City', 'New York City', 'Atlantic City', 'Carson City', 'Jersey City', 'Quebec City', 'Cebu City', 'Davao City'];
+    const len = ['length', ['to-string', raw]];
+    const en = ['case',
+      ['all', ['>', len, 5], ['==', ['slice', ['to-string', raw], ['-', len, 5]], ' City'], ['!', ['in', ['to-string', raw], ['literal', KEEP]]]],
+      ['slice', ['to-string', raw], 0, ['-', len, 5]],
+      raw];
     try { if (m.getLayoutProperty(id, 'text-field') !== undefined) m.setLayoutProperty(id, 'text-field', en); } catch { /* not a text layer */ }
     // only ever raise the zoom at which a label appears; keep the style's own upper limit
     const from = (z: number) => { try { m.setLayerZoomRange(id, Math.max(z, l.minzoom || 0), l.maxzoom ?? 24); } catch { /* ignore */ } };
@@ -237,7 +245,9 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
       }
       map.current = m;
       m.touchZoomRotate.disableRotation();
-      m.addControl(new gl.AttributionControl({ compact: true }), 'bottom-right');
+      // Map credits: MapLibre/OpenFreeMap shows "OpenFreeMap © OpenMapTiles Data from OpenStreetMap" in full
+      // on wider screens and as an (i) button on phones; Mapbox keeps its compact credit + logo.
+      m.addControl(new gl.AttributionControl(LIBRE ? {} : { compact: true }), 'bottom-right');
       m.on('style.load', () => {
         if (LIBRE) { try { m.setProjection({ type: 'globe' }); } catch { /* older MapLibre: flat map */ } m.setPadding(basePad()); }
         classifyStyle(); if (LIBRE) addContinentLabels(); addLightLayers(); ready.current = true;
