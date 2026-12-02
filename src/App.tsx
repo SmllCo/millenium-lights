@@ -9,6 +9,7 @@ import { Sheet } from './components/Sheet';
 import { Toast } from './components/Toast';
 import { MapApi, WorldMap } from './components/WorldMap';
 import { MilestoneWave } from './components/MilestoneWave';
+import { Santa } from './components/Santa';
 import { achieved, dueCelebration, Due, markSeen, milestoneFor, milestoneFromUrl, refreshMilestones, seen } from './lib/milestones';
 import { fmt, LS, reducedMotion, shownAt } from './lib/util';
 import { Mode, resolveMode } from './lib/palette';
@@ -212,6 +213,10 @@ export default function App({ initialPath = '/' }: { initialPath?: string }) {
 
       <MilestoneWave run={wave} lights={lights} reduced={reducedMotion()}
         project={(lon, lat) => map.current?.project(lon, lat) || null} onDone={onWaveDone} />
+
+      {/* Christmas Easter egg (Dec 1-25 only; settings and kill switch: SANTA in src/config.ts) */}
+      <Santa mode={resolveMode(mode)} busy={!!wave} project={(lon, lat) => map.current?.project(lon, lat) || null}
+        center={() => map.current?.center() || null} zoom={() => map.current?.zoom() || 0} />
 
       <main className="ui" id="main">
         <header className="top">

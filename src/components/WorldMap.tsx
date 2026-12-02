@@ -22,6 +22,8 @@ export type MapApi = {
   /** Screen position of a point, or null when it is off screen or on the far side of the globe. */
   project(lon: number, lat: number): [number, number] | null;
   isReady(): boolean;
+  /** The map centre [lon, lat], or null before the map is ready. */
+  center(): [number, number] | null;
   /** The map zoom at which this light is no longer inside a cluster. */
   soloZoom(L: { id: string; lon: number; lat: number }): number;
 };
@@ -343,6 +345,7 @@ export const WorldMap = forwardRef<MapApi, Props>(function WorldMap(props, ref) 
     focusPoint(sheet) { const p = padFor(sheet); return [p.left + (innerWidth - p.left - p.right) / 2, p.top + (innerHeight - p.top - p.bottom) / 2]; },
     ease(sheet) { map.current?.easeTo({ padding: padFor(sheet), duration: reducedMotion() ? 0 : 500 }); },
     isReady() { return !!map.current && ready.current && map.current.loaded(); },
+    center() { const c = map.current?.getCenter(); return c && ready.current ? [c.lng, c.lat] : null; },
     project(lon, lat) {
       const m = map.current; if (!m || !ready.current) return null;
       if (m.getZoom() < 6) {   // globe: skip the far side

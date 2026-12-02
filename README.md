@@ -159,3 +159,15 @@ When a fan types their city, the form suggests matching places in the chosen cou
 - Messages with links, e-mail addresses, phone numbers or flagged words wait for approval. Everything else appears at once.
 - To approve: Supabase → **Table Editor → lights** → filter `status = pending` → set `status` to `published` (or `hidden`).
 - Five reports send a light back to `pending`.
+
+## Christmas Easter egg (Santa's sleigh)
+
+From December 1 to 25 (the visitor's own date) a small silver sleigh with three reindeer crosses the globe now and
+then, leaving a fading blue and white sparkle trail; tapping it shows "Have a very Backstreet Christmas!". More often
+on December 24–25, gone by itself on December 26. It's a separate drawing layer (`src/components/Santa.tsx`): nothing is
+stored or counted, and lights, counters, milestones and map taps are untouched. It pauses with the tab, only appears
+while the map shows a big part of the world, and with reduced motion it fades in still, without flying.
+
+- Settings (dates, rhythm, speed, size, opacity): `SANTA` in `src/config.ts`.
+- Switch it off at once: set `VITE_SANTA=off` in Vercel and redeploy (or `enabled: false` in `SANTA`).
+- See it any day: open `/?santa=now` (appears after ~2 s at the Christmas Eve rhythm).
