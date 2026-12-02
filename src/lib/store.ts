@@ -32,6 +32,13 @@ export function needsReview(t: string) {
     /\b(fuck|shit|cunt|bitch|whore|slut|nigg|fag|retard|rape|kys|kill yourself|nazi)/.test(s);
 }
 
+const toPoints = (rows: any): LightPoint[] => (Array.isArray(rows) ? rows : []).map((r: any) => ({ id: r[0], color: r[1] === 'w' ? 'white' : 'blue', lon: +r[2], lat: +r[3], country: r[4], at: +r[5] }));
+async function cached(path: string) {
+  const r = await fetch(path, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error('cache ' + r.status);
+  return r.json();
+}
+
 export const store = {
   get local() { return !sb; },
   async init() {
@@ -63,8 +70,20 @@ export const store = {
     a.push({ ...doc, status, device, th: await sha(token) }); LS.set('ml_local', a);
     return status;
   },
+  /** Every published light. Comes from the shared cache (/api/points); Supabase directly only if that fails. */
   async points(): Promise<LightPoint[]> {
-    if (sb) { const { data, error } = await sb.rpc('light_points'); if (error) throw error; return (data || []).map((r: any) => ({ id: r[0], color: r[1] === 'w' ? 'white' : 'blue', lon: +r[2], lat: +r[3], country: r[4], at: +r[5] })); }
+    if (sb) {
+      try { return toPoints(await cached('/api/points')); }
+      catch { const { data, error } = await sb.rpc('light_points'); if (error) throw error; return toPoints(data); }
+    }
+    return localAll().filter((d) => d.status === 'published').map(pick);
+  },
+  /** Only the lights lit, approved or edited in the last 15 minutes (small; for the 90-second updates). */
+  async recentPoints(): Promise<LightPoint[]> {
+    if (sb) {
+      try { return toPoints(await cached('/api/points?recent=1')); }
+      catch { const { data, error } = await sb.rpc('light_points_recent', { p_minutes: 15 }); if (error) throw error; return toPoints(data); }
+    }
     return localAll().filter((d) => d.status === 'published').map(pick);
   },
   // full details for published lights, status only for others

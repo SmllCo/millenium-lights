@@ -239,6 +239,8 @@ h1{text-transform:uppercase}
 .credits{margin:2px 0 0;font-size:10px;line-height:1.4;color:rgba(146,169,207,.5);text-shadow:0 1px 3px rgba(11,14,28,.9)}
 .credits a{color:inherit;text-decoration:none;pointer-events:auto}
 .credits a:hover,.credits a:focus-visible{color:rgba(146,169,207,.9);text-decoration:underline}
+/* Wide screens: bottom-right corner, on the same line as "Unofficial, made by fans for fans." */
+@media (min-width:1200px){.bottom{position:relative}.credits{position:absolute;right:0;bottom:1px;margin:0}}
 /* ---------- Top countries ---------- */
 .rank{list-style:none;margin:14px 0 8px;padding:0;display:grid;gap:4px}
 .rank button{position:relative;display:grid;grid-template-columns:22px 24px 1fr auto;align-items:center;gap:8px;width:100%;padding:9px 10px 13px;border-radius:12px;text-align:left;color:var(--ink);font-size:15px;background:transparent;transition:background .2s}

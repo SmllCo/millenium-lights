@@ -73,8 +73,17 @@ export default function App({ initialPath = '/' }: { initialPath?: string }) {
     openLight(pool[(Math.random() * pool.length) | 0]);
   }, [lights, openLight, show]);
 
+  const lastFull = useRef(0);
   const refresh = useCallback(async (first = false) => {
-    try { const pts = await store.points(); setPoints(new Map(pts.map((p) => [p.id, p]))); setLoaded(true); }
+    // The full list on arrival and every 10 minutes (also brings removals); in between, only what's new.
+    const full = first || Date.now() - lastFull.current > 10 * 60_000;
+    try {
+      if (full) {   // the cached list can be a few minutes old: top it up with the recent ones
+        const [pts, add] = await Promise.all([store.points(), store.recentPoints().catch(() => [])]);
+        lastFull.current = Date.now(); setPoints(new Map([...pts, ...add].map((p) => [p.id, p]))); setLoaded(true);
+      }
+      else { const add = await store.recentPoints(); if (add.length) setPoints((m) => { const n = new Map(m); for (const p of add) n.set(p.id, p); return n; }); }
+    }
     catch { if (first) toast('Live lights are unavailable right now.'); }
     try { await refreshMilestones(); } catch { /* celebrations are optional */ }
     if (first) {   // a shared /milestone/<n> link opens that milestone, even after its 48 hours
