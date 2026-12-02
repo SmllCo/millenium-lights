@@ -68,7 +68,7 @@ export function CountriesSharePanel({ period }: { period: Period }) {
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const link = CONFIG.SITE;
   const data = useMemo(() => topCountries(lights, period), [lights, period]);
-  const text = 'Where the BSB Army shines brightest 💙🤍 Light your lightstick for your country!';
+  const text = 'Where the Millenium Lights shines brightest 💙🤍 Light your lightstick for your country!';
   useEffect(() => {
     let live = true; setUrl('');
     makeCountriesImage(data.rows, data.total, data.countries, period === 'day', story).then((c) => { if (live) { canvas.current = c; setUrl(c.toDataURL('image/png')); } });
