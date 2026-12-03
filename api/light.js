@@ -21,6 +21,8 @@ let TEMPLATE = null;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // Invisible "blank" characters pasted from Instagram etc. become plain spaces (they leave wide gaps otherwise).
 const INVIS = /[\u2800\u3164\u115F\u1160\uFFA0\u2000-\u200A\u202F\u205F\u00A0\u0085\u2028\u2029]/g;
+// short fingerprint of a card's content: the preview image link changes when the fan edits their light
+const fingerprint = (t) => { let x = 2166136261; for (let i = 0; i < t.length; i++) { x ^= t.charCodeAt(i); x = Math.imul(x, 16777619); } return (x >>> 0).toString(36); };
 const clip = (s, n) => {
   const t = String(s ?? '').replace(INVIS, ' ').replace(/[\u200B\u2060\uFEFF\u00AD]/g, '').replace(/\s+/g, ' ').trim();
   return t.length > n ? t.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : t;
@@ -92,7 +94,7 @@ export default async function handler(req, res) {
       title: `${name} · ${where} | Millennium Lights`,
       description: clip(`“${d.msg}” — ${name}, ${where}. Light your own lightstick alongside Backstreet Boys fans around the world.`, 200),
       url,
-      image: `${SITE}/og/light/${id}`,
+      image: `${SITE}/og/light/${id}?v=${fingerprint([d.color, d.name, d.msg, d.country].join('|'))}`,
       imageAlt: `A glowing ${d.color === 'white' ? 'white' : 'Millennium-blue'} lightstick with a message from a Backstreet Boys fan in ${where}. Millennium Lights, BSBarmy.com`,
     });
   } else {
