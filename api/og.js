@@ -26,22 +26,41 @@ const clip = (s, n) => {
 // tiny element helper (no JSX needed)
 const h = (style, children) => ({ type: 'div', props: { style: { display: 'flex', ...style }, children } });
 
-const FONT_FILES = [
-  ['manrope-latin-300-normal.woff', 300], ['manrope-latin-400-normal.woff', 400], ['manrope-latin-500-normal.woff', 500],
-  ['manrope-latin-ext-400-normal.woff', 400], ['manrope-cyrillic-400-normal.woff', 400], ['manrope-greek-400-normal.woff', 400],
+// Only the fonts a card needs: Manrope latin in three weights always, the extra alphabets only when the
+// fan's text uses them (each font is parsed on every render, so fewer fonts = much less CPU).
+const BASE_FONTS = [['manrope-latin-300-normal.woff', 300], ['manrope-latin-400-normal.woff', 400], ['manrope-latin-500-normal.woff', 500]];
+const EXTRA_FONTS = [
+  [/[\u0100-\u024F\u1E00-\u1EFF]/, ['manrope-latin-ext-400-normal.woff', 400]],
+  [/[\u0400-\u04FF]/, ['manrope-cyrillic-400-normal.woff', 400]],
+  [/[\u0370-\u03FF]/, ['manrope-greek-400-normal.woff', 400]],
 ];
-let FONTS = null;
-async function fonts() {
-  if (FONTS) return FONTS;
-  const load = async ([file, weight]) => {
-    for (const base of ['https://cdn.jsdelivr.net/npm/@fontsource/manrope@5/files/', 'https://unpkg.com/@fontsource/manrope@5/files/']) {
-      try { const r = await fetch(base + file); if (r.ok) return { name: 'Manrope', data: await r.arrayBuffer(), weight, style: 'normal' }; } catch {}
-    }
-    return null;
-  };
-  const list = (await Promise.all(FONT_FILES.map(load))).filter(Boolean);
+const FONT_CACHE = new Map();
+async function font([file, weight]) {
+  if (FONT_CACHE.has(file)) return FONT_CACHE.get(file);
+  for (const base of ['https://cdn.jsdelivr.net/npm/@fontsource/manrope@5/files/', 'https://unpkg.com/@fontsource/manrope@5/files/']) {
+    try {
+      const r = await fetch(base + file);
+      if (r.ok) { const f = { name: 'Manrope', data: await r.arrayBuffer(), weight, style: 'normal' }; FONT_CACHE.set(file, f); return f; }
+    } catch {}
+  }
+  return null;
+}
+async function fonts(text = '') {
+  const want = [...BASE_FONTS, ...EXTRA_FONTS.filter(([re]) => re.test(text)).map(([, f]) => f)];
+  const list = (await Promise.all(want.map(font))).filter(Boolean);
   if (!list.length) throw new Error('fonts unavailable');
-  return (FONTS = list);
+  return list;
+}
+
+// The background with the glowing lightstick is the same on every card and the costliest part to draw
+// (blurred glow, big gradients), so it's a ready-made picture: public/og-bg-blue.jpg and og-bg-white.jpg.
+const BG = {};
+async function background(color) {
+  const k = color === 'white' ? 'white' : 'blue';
+  if (BG[k]) return BG[k];
+  const r = await fetch(`${SITE}/og-bg-${k}.jpg`);
+  if (!r.ok) return null;
+  return (BG[k] = await r.arrayBuffer());
 }
 
 async function fetchLight(id) {
@@ -128,28 +147,38 @@ export default async function handler(req) {
     const msg = clip(d.msg, 170), name = clip(d.name, 40) || 'A BSB Army fan', where = country(d.country);
     const size = msg.length > 120 ? 34 : msg.length > 70 ? 40 : 46;
 
-    const tree = h({ width: 1200, height: 630, backgroundColor: '#0B0E1C', fontFamily: 'Manrope', color: '#F0F3FA',
-        backgroundImage: 'radial-gradient(circle at 26% 45%, #17284a 0%, #0f1830 40%, #0B0E1C 78%)', padding: '0 70px 0 50px', alignItems: 'center' }, [
-      stick(d.color),
-      h({ flexDirection: 'column', flex: 1, marginLeft: 40, height: 520, justifyContent: 'space-between' }, [
-        h({ flexDirection: 'column' }, [
-          h({ fontSize: 18, letterSpacing: 7, color: '#92A9CF' }, 'BACKSTREET BOYS'),
-          h({ fontSize: 52, fontWeight: 300, letterSpacing: 4, marginTop: 8 }, 'MILLENNIUM LIGHTS'),
-        ]),
-        h({ flexDirection: 'column' }, [
-          h({ fontSize: size, fontWeight: 400, lineHeight: 1.3 }, `“${msg}”`),
-          h({ fontSize: 26, color: '#92A9CF', marginTop: 18 }, `${name} · ${where}`),
-        ]),
-        h({ justifyContent: 'space-between', alignItems: 'flex-end' }, [
-          h({ fontSize: 26 }, 'Larger than life. Brighter together.'),
-          h({ fontSize: 24, fontWeight: 500, color: '#D5E3F8' }, 'BSBarmy.com'),
-        ]),
+    const text = `${msg} ${name} ${where}`;
+    const bg = await background(d.color);
+    const words = h({ flexDirection: 'column', flex: 1, marginLeft: 40, height: 520, justifyContent: 'space-between' }, [
+      h({ flexDirection: 'column' }, [
+        h({ fontSize: 18, letterSpacing: 7, color: '#92A9CF' }, 'BACKSTREET BOYS'),
+        h({ fontSize: 52, fontWeight: 300, letterSpacing: 4, marginTop: 8 }, 'MILLENNIUM LIGHTS'),
+      ]),
+      h({ flexDirection: 'column' }, [
+        h({ fontSize: size, fontWeight: 400, lineHeight: 1.3 }, `“${msg}”`),
+        h({ fontSize: 26, color: '#92A9CF', marginTop: 18 }, `${name} · ${where}`),
+      ]),
+      h({ justifyContent: 'space-between', alignItems: 'flex-end' }, [
+        h({ fontSize: 26 }, 'Larger than life. Brighter together.'),
+        h({ fontSize: 24, fontWeight: 500, color: '#D5E3F8' }, 'BSBarmy.com'),
       ]),
     ]);
+    const tree = bg
+      ? h({ width: 1200, height: 630, position: 'relative', fontFamily: 'Manrope', color: '#F0F3FA', padding: '0 70px 0 50px', alignItems: 'center' }, [
+          { type: 'img', props: { src: bg, width: 1200, height: 630, style: { position: 'absolute', left: 0, top: 0 } } },
+          h({ width: 300, height: 560 }, []),   // where the lightstick is in the picture
+          words,
+        ])
+      : h({ width: 1200, height: 630, backgroundColor: '#0B0E1C', fontFamily: 'Manrope', color: '#F0F3FA',   // picture unavailable: draw it
+          backgroundImage: 'radial-gradient(circle at 26% 45%, #17284a 0%, #0f1830 40%, #0B0E1C 78%)', padding: '0 70px 0 50px', alignItems: 'center' }, [stick(d.color), words]);
 
+    // The link carries ?v=<fingerprint of the card's content> (see api/light.js), so a card can be kept for a long
+    // time: if the fan edits their light, the link changes and a new card is drawn.
+    const versioned = new URL(req.url).searchParams.has('v');
     return new ImageResponse(tree, {
-      width: 1200, height: 630, fonts: await fonts(), emoji: 'twemoji',
-      headers: { 'Cache-Control': 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800' },
+      width: 1200, height: 630, fonts: await fonts(text), emoji: 'twemoji',
+      headers: { 'Cache-Control': versioned ? 'public, max-age=86400, s-maxage=31536000, stale-while-revalidate=31536000, immutable'
+                                            : 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800' },
     });
   } catch (e) {
     console.error('og image failed', e);
